@@ -5,7 +5,6 @@ import AppIcon from "@/components/AppIcon.vue";
 
 const router = useRouter();
 const profileStore = useProfileStore();
-const username = profileStore.userName;
 
 async function handleExit() {
   await profileStore.logout();
@@ -16,7 +15,7 @@ async function handleExit() {
 <template>
   <header class="header-navbar">
     <div class="navbar-inner">
-      <router-link :to="'dashboard'" class="navbar-brand">
+      <router-link :to="{ name: 'dashboard' }" class="navbar-brand">
         <span class="navbar-logo">MS</span>
         <span>MarketSim</span>
       </router-link>
@@ -70,8 +69,10 @@ async function handleExit() {
           Админ-панель
         </a>
         <router-link :to="{ name: 'profile' }" class="navbar-username">
-          <span class="avatar">{{ username?.slice(0, 2).toUpperCase() }}</span>
-          {{ username }}
+          <span class="avatar">{{
+            profileStore.userName?.slice(0, 2).toUpperCase()
+          }}</span>
+          {{ profileStore.userName }}
         </router-link>
         <button class="navbar-logout" type="button" @click="handleExit">
           <AppIcon name="logout" />

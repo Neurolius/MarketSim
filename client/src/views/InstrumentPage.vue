@@ -1,7 +1,8 @@
 <script setup>
 import { ref, onBeforeMount, computed, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import HeaderNavbar from "@/components/HeaderNavbar.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import InstrumentLogo from "@/components/InstrumentLogo.vue";
 import PriceChart from "@/components/PriceChart.vue";
 import BuyForm from "@/components/BuyForm.vue";
@@ -10,7 +11,7 @@ import ImageModal from "@/components/modals/ImageModal.vue";
 import SellModal from "@/components/modals/SellModal.vue";
 import axios from "axios";
 
-import { mapInstrument } from "@/utils/InstrumentsMapper";
+import { priceDifference } from "@/utils/instruments";
 import {
   formatPrice,
   formatQuantity,
@@ -18,15 +19,20 @@ import {
   formatDate,
 } from "@/utils/format";
 import { toFormData, errorText } from "@/utils/apiHelper";
-import { byId, listResults } from "@/utils/lists";
-import { calcPosition } from "@/utils/positions";
+import { positionProfitPercent } from "@/utils/positions";
+import { statusLabels } from "@/utils/labels";
 import PaginationControls from "@/components/PaginationControls.vue";
 
 const isLogoModalOpen = ref(false);
 const sellPosition = ref(null);
 const portfolioList = ref([]);
-const instrumentTrade = ref(null);
+const instrument = ref(null);
+const loadError = ref("");
+const priceChange = computed(() =>
+  instrument.value ? priceDifference(instrument.value) : 0,
+);
 const route = useRoute();
+const router = useRouter();
 const positionList = ref([]);
 const priceHistoryList = ref([]);
 const chartHistoryList = ref([]);
@@ -38,15 +44,15 @@ const positionPage = ref(1);
 const historyPage = ref(1);
 
 const historyFilters = ref({
-  dateFrom: "",
-  dateTo: "",
-  priceFrom: "",
-  priceTo: "",
+  date_from: "",
+  date_to: "",
+  price_from: "",
+  price_to: "",
 });
 
 async function loadInstrument() {
   const id = route.params.id;
-  const [instrument, portfolios, chartHistory, stats] = await Promise.all([
+  const [instrumentRes, portfolios, chartHistory, stats] = await Promise.all([
     axios.get(`/api/instrument/${id}/`, { params: { period: "day" } }),
     axios.get("/api/portfolio/", { params: { page_size: 100 } }),
     axios.get("/api/pricehistory/", {
@@ -54,14 +60,24 @@ async function loadInstrument() {
     }),
     axios.get("/api/pricehistory/stats/", { params: { instrument: id } }),
   ]);
-  instrumentTrade.value = mapInstrument(instrument.data);
-  portfolioList.value = listResults(portfolios.data);
-  chartHistoryList.value = listResults(chartHistory.data);
+  instrument.value = instrumentRes.data;
+  portfolioList.value = portfolios.data.results;
+  chartHistoryList.value = chartHistory.data.results;
   historyStats.value = stats.data.count ? stats.data : null;
   await Promise.all([loadPositions(), loadHistory()]);
 }
 
-onBeforeMount(loadInstrument);
+onBeforeMount(async () => {
+  try {
+    await loadInstrument();
+  } catch (error) {
+    if (error.response?.status === 404) {
+      await router.replace("/404");
+      return;
+    }
+    loadError.value = "Попробуйте обновить страницу.";
+  }
+});
 
 async function loadPositions() {
   const { data } = await axios.get("/api/position/", {
@@ -71,70 +87,22 @@ async function loadPositions() {
       page_size: pageSize,
     },
   });
-  positionList.value = listResults(data);
-  positionCount.value = data.count ?? positionList.value.length;
+  positionList.value = data.results;
+  positionCount.value = data.count;
 }
-
-function historyFilterParams() {
-  const params = { instrument: route.params.id };
-  if (historyFilters.value.dateFrom) {
-    params.date_from = historyFilters.value.dateFrom;
-  }
-  if (historyFilters.value.dateTo) {
-    params.date_to = historyFilters.value.dateTo;
-  }
-  if (historyFilters.value.priceFrom !== "") {
-    params.price_from = historyFilters.value.priceFrom;
-  }
-  if (historyFilters.value.priceTo !== "") {
-    params.price_to = historyFilters.value.priceTo;
-  }
-  return params;
-}
-
-const historyExportParams = computed(historyFilterParams);
 
 async function loadHistory() {
   const params = {
-    ...historyFilterParams(),
+    instrument: route.params.id,
+    ...historyFilters.value,
     page: historyPage.value,
     page_size: pageSize,
   };
 
   const { data } = await axios.get("/api/pricehistory/", { params });
-  priceHistoryList.value = listResults(data);
-  historyCount.value = data.count ?? priceHistoryList.value.length;
+  priceHistoryList.value = data.results;
+  historyCount.value = data.count;
 }
-
-const positionRows = computed(() => {
-  const portfoliosById = byId(portfolioList.value);
-  return positionList.value.map((p) => {
-    const c = calcPosition(p);
-    return {
-      ...p,
-      portfolioName: portfoliosById[p.portfolio]?.name ?? "—",
-      quantityText: formatQuantity(c.quantity),
-      averageText: formatPrice(c.average),
-      profitText: `${formatSigned(c.profit)} ₽ (${formatSigned(c.percent)}%)`,
-      isUp: c.profit >= 0,
-    };
-  });
-});
-
-const historyRows = computed(() =>
-  priceHistoryList.value.map((record, i, list) => {
-    const price = Number(record.price);
-    const older = list[i + 1];
-    const percent = older ? (price / Number(older.price) - 1) * 100 : 0;
-    return {
-      id: record.id,
-      timestamp: formatDate(record.timestamp),
-      price: formatPrice(price),
-      change: formatSigned(percent) + "%",
-      isUp: percent >= 0,
-    };
-  }),
-);
 
 const chartRecords = computed(() => [...chartHistoryList.value].reverse());
 
@@ -159,6 +127,7 @@ const chartStats = computed(() => {
 });
 
 const buyForm = ref(null);
+const submittedTrade = ref(null);
 const buyError = ref("");
 const sellError = ref("");
 const isSubmitting = ref(false);
@@ -167,16 +136,17 @@ async function reloadPortfolios() {
   const { data } = await axios.get("/api/portfolio/", {
     params: { page_size: 100 },
   });
-  portfolioList.value = listResults(data);
+  portfolioList.value = data.results;
   await loadPositions();
 }
 
 async function createTrade(data) {
-  await axios.post(
+  submittedTrade.value = null;
+  const response = await axios.post(
     "/api/trade/",
-    toFormData({ ...data, instrument: instrumentTrade.value.id }),
+    toFormData({ ...data, instrument: instrument.value.id }),
   );
-  await reloadPortfolios();
+  submittedTrade.value = response.data;
 }
 
 async function onBuy(data) {
@@ -184,7 +154,8 @@ async function onBuy(data) {
   isSubmitting.value = true;
   try {
     await createTrade({ ...data, order_type: "buy" });
-    buyForm.value.reset();
+    buyForm.value?.reset();
+    await reloadPortfolios();
   } catch (e) {
     buyError.value = errorText(e);
   } finally {
@@ -207,6 +178,7 @@ async function onSell(data) {
       order_type: "sell",
     });
     sellPosition.value = null;
+    await reloadPortfolios();
   } catch (e) {
     sellError.value = errorText(e);
   } finally {
@@ -228,40 +200,59 @@ watch(positionPage, loadPositions);
 
 <template>
   <HeaderNavbar />
-  <main v-if="instrumentTrade" class="page">
+  <main v-if="loadError" class="page">
+    <section class="card">
+      <EmptyState
+        icon="alert"
+        title="Не удалось открыть инструмент"
+        :text="loadError"
+        danger
+      >
+        <router-link :to="{ name: 'instruments' }" class="btn btn-secondary">
+          В каталог
+        </router-link>
+      </EmptyState>
+    </section>
+  </main>
+  <main v-else-if="instrument" class="page">
     <nav class="breadcrumbs" aria-label="Навигационная цепочка">
       <router-link :to="{ name: 'instruments' }">Инструменты</router-link>
       <span class="breadcrumbs-sep">/</span>
-      <span>{{ instrumentTrade.ticker }}</span>
+      <span>{{ instrument.ticker }}</span>
     </nav>
 
     <section class="instrument-hero">
       <InstrumentLogo
-        :ticker="instrumentTrade.ticker"
-        :logo="instrumentTrade.logo"
-        :type="instrumentTrade.type"
+        :ticker="instrument.ticker"
+        :logo="instrument.logo"
         large
         @open="isLogoModalOpen = true"
       />
       <div class="instrument-hero-title">
         <h1 class="page-title">
-          {{ instrumentTrade.ticker }}
-          <span class="instrument-hero-name">· {{ instrumentTrade.name }}</span>
+          {{ instrument.ticker }}
+          <span class="instrument-hero-name">· {{ instrument.name }}</span>
         </h1>
         <div class="inline-row instrument-hero-meta">
-          <span class="badge badge-type">{{ instrumentTrade.typeName }}</span>
+          <span class="badge badge-type">{{
+            instrument.instrument_type_name
+          }}</span>
           <span class="text-muted text-sm"
-            >Обновлено {{ instrumentTrade.updated }}</span
+            >Обновлено {{ formatDate(instrument.price_updated_at) }}</span
           >
         </div>
       </div>
       <div class="instrument-hero-price">
-        <span class="instrument-hero-value">{{ instrumentTrade.price }} ₽</span>
+        <span class="instrument-hero-value"
+          >{{ formatPrice(instrument.current_price) }} ₽</span
+        >
         <span
           class="price-change"
-          :class="instrumentTrade.isUp ? 'is-up' : 'is-down'"
+          :class="priceChange >= 0 ? 'is-up' : 'is-down'"
         >
-          {{ instrumentTrade.diff }} ₽ ({{ instrumentTrade.change }}) за день
+          {{ formatSigned(priceChange) }} ₽ ({{
+            formatSigned(instrument.change_percent)
+          }}%) за день
         </span>
       </div>
     </section>
@@ -311,7 +302,7 @@ watch(positionPage, loadPositions);
 
       <BuyForm
         ref="buyForm"
-        :instrument="instrumentTrade"
+        :instrument="instrument"
         :portfolios="portfolioList"
         :error="buyError"
         :loading="isSubmitting"
@@ -319,11 +310,32 @@ watch(positionPage, loadPositions);
       />
     </div>
 
+    <div
+      v-if="submittedTrade"
+      class="alert"
+      :class="
+        submittedTrade.status === 'cancelled' ? 'alert-error' : 'alert-info'
+      "
+    >
+      <span>
+        Заявка №{{ submittedTrade.id }}:
+        {{ statusLabels[submittedTrade.status] }}.
+        <template v-if="submittedTrade.status === 'pending'">
+          Баланс и позиции изменятся при исполнении.
+        </template>
+      </span>
+      <router-link
+        :to="{ name: 'portfolio', params: { id: submittedTrade.portfolio } }"
+      >
+        Открыть портфель
+      </router-link>
+    </div>
+
     <div class="grid-2">
       <section class="card">
         <div class="table-toolbar">
           <h2 class="table-toolbar-title">
-            Ваши позиции по {{ instrumentTrade.ticker }}
+            Ваши позиции по {{ instrument.ticker }}
           </h2>
         </div>
         <div class="table-wrap">
@@ -343,7 +355,7 @@ watch(positionPage, loadPositions);
                   В ваших портфелях нет этого инструмента
                 </td>
               </tr>
-              <tr v-for="position in positionRows" :key="position.id">
+              <tr v-for="position in positionList" :key="position.id">
                 <td>
                   <router-link
                     :to="{
@@ -351,17 +363,27 @@ watch(positionPage, loadPositions);
                       params: { id: position.portfolio },
                     }"
                   >
-                    {{ position.portfolioName }}
+                    {{ position.portfolio_name }}
                   </router-link>
                 </td>
-                <td class="col-num num">{{ position.quantityText }}</td>
-                <td class="col-num num">{{ position.averageText }} ₽</td>
+                <td class="col-num num">
+                  {{ formatQuantity(position.quantity) }}
+                </td>
+                <td class="col-num num">
+                  {{ formatPrice(position.average_price) }} ₽
+                </td>
                 <td class="col-num">
                   <span
                     class="price-change"
-                    :class="position.isUp ? 'is-up' : 'is-down'"
+                    :class="
+                      Number(position.position_profit) >= 0
+                        ? 'is-up'
+                        : 'is-down'
+                    "
                   >
-                    {{ position.profitText }}
+                    {{ formatSigned(position.position_profit) }} ₽ ({{
+                      formatSigned(positionProfitPercent(position))
+                    }}%)
                   </span>
                 </td>
                 <td class="col-actions">
@@ -394,7 +416,7 @@ watch(positionPage, loadPositions);
           <div class="export-actions">
             <ExportButtons
               url="/api/pricehistory/export/"
-              :params="historyExportParams"
+              :params="{ instrument: route.params.id, ...historyFilters }"
             />
           </div>
         </div>
@@ -410,12 +432,12 @@ watch(positionPage, loadPositions);
                 <th>
                   <div class="filter-range">
                     <input
-                      v-model="historyFilters.dateFrom"
+                      v-model="historyFilters.date_from"
                       class="filter-input"
                       type="date"
                     />
                     <input
-                      v-model="historyFilters.dateTo"
+                      v-model="historyFilters.date_to"
                       class="filter-input"
                       type="date"
                     />
@@ -424,13 +446,13 @@ watch(positionPage, loadPositions);
                 <th>
                   <div class="filter-range">
                     <input
-                      v-model.number="historyFilters.priceFrom"
+                      v-model.number="historyFilters.price_from"
                       class="filter-input"
                       type="number"
                       placeholder="от"
                     />
                     <input
-                      v-model.number="historyFilters.priceTo"
+                      v-model.number="historyFilters.price_to"
                       class="filter-input"
                       type="number"
                       placeholder="до"
@@ -441,15 +463,15 @@ watch(positionPage, loadPositions);
               </tr>
             </thead>
             <tbody>
-              <tr v-for="record in historyRows" :key="record.id">
-                <td class="num">{{ record.timestamp }}</td>
-                <td class="col-num num">{{ record.price }} ₽</td>
+              <tr v-for="record in priceHistoryList" :key="record.id">
+                <td class="num">{{ formatDate(record.timestamp) }}</td>
+                <td class="col-num num">{{ formatPrice(record.price) }} ₽</td>
                 <td class="col-num">
                   <span
                     class="price-change"
-                    :class="record.isUp ? 'is-up' : 'is-down'"
+                    :class="record.change_percent >= 0 ? 'is-up' : 'is-down'"
                   >
-                    {{ record.change }}
+                    {{ formatSigned(record.change_percent) }}%
                   </span>
                 </td>
               </tr>
@@ -475,14 +497,14 @@ watch(positionPage, loadPositions);
 
   <ImageModal
     v-if="isLogoModalOpen"
-    :images="[{ image: instrumentTrade.logo ?? '' }]"
-    :caption="`Логотип ${instrumentTrade.ticker}`"
+    :images="[{ image: instrument.logo ?? '' }]"
+    :caption="`Логотип ${instrument.ticker}`"
     @close="isLogoModalOpen = false"
   />
   <SellModal
     v-if="sellPosition"
     :position="sellPosition"
-    :portfolio-name="sellPosition.portfolioName"
+    :portfolio-name="sellPosition.portfolio_name"
     :error="sellError"
     :loading="isSubmitting"
     @close="sellPosition = null"

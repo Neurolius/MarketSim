@@ -11,6 +11,7 @@ const props = defineProps({
 });
 const emit = defineEmits(["close", "submit"]);
 
+const isEditing = Boolean(props.portfolio?.id);
 const name = ref(props.portfolio?.name ?? "");
 const balance = ref(100000);
 
@@ -19,7 +20,7 @@ const coverFile = ref(null);
 const canSubmit = computed(
   () =>
     name.value.trim() &&
-    (props.portfolio || (balance.value != "" && balance.value >= 0)) &&
+    (isEditing || (balance.value !== "" && balance.value >= 0)) &&
     !props.loading,
 );
 
@@ -27,7 +28,7 @@ function submit() {
   if (!canSubmit.value) return;
   emit("submit", {
     name: name.value.trim(),
-    balance: props.portfolio ? null : balance.value,
+    balance: isEditing ? null : balance.value,
     cover_image: coverFile.value,
   });
 }
@@ -35,7 +36,7 @@ function submit() {
 
 <template>
   <BaseModal
-    :title="portfolio ? 'Изменить портфель' : 'Новый портфель'"
+    :title="isEditing ? 'Изменить портфель' : 'Новый портфель'"
     form
     @close="$emit('close')"
     @submit="submit"
@@ -50,7 +51,7 @@ function submit() {
         v-model="name"
       />
     </div>
-    <div v-if="!portfolio" class="form-field">
+    <div v-if="!isEditing" class="form-field">
       <label class="form-label" for="portfolio-balance">Стартовый баланс</label>
       <div class="input-group">
         <input
@@ -66,12 +67,7 @@ function submit() {
     </div>
     <div class="form-field">
       <span class="form-label">Обложка</span>
-      <ImageUpload
-        id="portfolio-cover"
-        v-model="coverFile"
-        :action-text="portfolio?.cover_image ? 'Заменить файл' : 'Выберите файл'"
-        text="или перетащите"
-      />
+      <ImageUpload id="portfolio-cover" v-model="coverFile" />
     </div>
 
     <div v-if="error" class="alert alert-error">

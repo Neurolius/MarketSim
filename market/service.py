@@ -14,7 +14,6 @@ class StockMatrketService:
         quantity = trade.quantity
         price = instrument.current_price
         total_cost = quantity * price
-        trade.created_at = timezone.now()
         if(trade.order_type == Trade.OrderType.buy):
             if(portfolio.balance < total_cost):
                 raise NotEnoughMoney("Недостаточно средств для покупки")

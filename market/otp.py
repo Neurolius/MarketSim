@@ -17,7 +17,7 @@ def get_otp_expiration(request):
 
 
 class OTPRequired(BasePermission):
-    message = F"Подтвердите двухфакторную аутентификацию в профиле. Подтверждение действует {OTP_VALIDITY_SECONDS} минут."
+    message = f"Подтвердите двухфакторную аутентификацию в профиле. Подтверждение действует {OTP_VALIDITY_SECONDS // 60} минут."
 
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:

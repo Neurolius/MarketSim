@@ -15,9 +15,11 @@ const emit = defineEmits(["close", "submit"]);
 const ticker = ref(props.instrument?.ticker ?? "");
 const name = ref(props.instrument?.name ?? "");
 const typeId = ref(
-  props.instrument?.typeId ?? props.instrumentTypes[0]?.id ?? null,
+  props.instrument?.instrument_type ?? props.instrumentTypes[0]?.id ?? null,
 );
-const price = ref(props.instrument?.rawPrice ?? null);
+const price = ref(
+  props.instrument ? Number(props.instrument.current_price) : null,
+);
 
 const logoFile = ref(null);
 
@@ -101,7 +103,6 @@ function submit() {
       <ImageUpload
         id="instrument-logo"
         v-model="logoFile"
-        :action-text="instrument?.logo ? 'Заменить файл' : 'Выберите файл'"
         hint="Квадратное изображение"
       />
     </div>

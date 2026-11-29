@@ -7,7 +7,6 @@ import TwoFactorCard from "@/components/TwoFactorCard.vue";
 import useProfileStore from "@/stores/profileStore";
 import { computed, onBeforeMount, ref, watch } from "vue";
 import axios from "axios";
-import { listResults } from "@/utils/lists";
 import {
   formatPrice,
   formatQuantity,
@@ -42,14 +41,14 @@ const pageSize = 20;
 
 async function loadTrades() {
   const params = {
-    ...tradeFilterParams(),
+    ...filters.value,
     page: tradePage.value,
     page_size: pageSize,
   };
 
   const { data } = await axios.get("/api/trade/", { params });
-  tradeList.value = listResults(data);
-  tradeCount.value = data.count ?? tradeList.value.length;
+  tradeList.value = data.results;
+  tradeCount.value = data.count;
 }
 
 onBeforeMount(async () => {
@@ -59,59 +58,29 @@ onBeforeMount(async () => {
     axios.get("/api/trade/stats/"),
   ]);
   me.value = meRes.data;
-  portfolioList.value = listResults(portfoliosRes.data);
+  portfolioList.value = portfoliosRes.data.results;
   stats.value = statsRes.data;
   await loadTrades();
 });
 
-const tradeRows = computed(() => {
-  return tradeList.value.map((t) => {
-    const unitPrice = t.execution_price ?? t.price;
-    return {
-      ...t,
-      portfolioName: t.portfolio_name ?? "—",
-      createdText: formatDate(t.created_at),
-      executedText: formatDate(t.executed_at),
-      quantityText: formatQuantity(t.quantity),
-      priceText: unitPrice != null ? `${formatPrice(unitPrice)} ₽` : "—",
-      totalText: unitPrice != null ? `${formatPrice(t.total_amount)} ₽` : "—",
-    };
-  });
-});
+function formatTradeAmount(amount) {
+  return amount == null ? "—" : `${formatPrice(amount)} ₽`;
+}
 
-const turnover = computed(
-  () => Number(stats.value.buys) + Number(stats.value.sells),
-);
+const turnover = computed(() => stats.value.buys + stats.value.sells);
 
 const emptyFilters = () => ({
   created: "",
   executed: "",
   portfolio: "",
   ticker: "",
-  orderType: "",
-  executionType: "",
-  totalFrom: "",
-  totalTo: "",
+  order_type: "",
+  execution_type: "",
+  total_from: "",
+  total_to: "",
   status: "",
 });
 const filters = ref(emptyFilters());
-
-function tradeFilterParams() {
-  const params = {};
-  const f = filters.value;
-  if (f.created) params.created = f.created;
-  if (f.executed) params.executed = f.executed;
-  if (f.portfolio) params.portfolio = f.portfolio;
-  if (f.ticker) params.ticker = f.ticker;
-  if (f.orderType) params.order_type = f.orderType;
-  if (f.executionType) params.execution_type = f.executionType;
-  if (f.totalFrom !== "") params.total_from = f.totalFrom;
-  if (f.totalTo !== "") params.total_to = f.totalTo;
-  if (f.status) params.status = f.status;
-  return params;
-}
-
-const exportParams = computed(tradeFilterParams);
 
 function resetFilters() {
   filters.value = emptyFilters();
@@ -222,7 +191,7 @@ watch(tradePage, loadTrades);
               >
                 Сбросить фильтры
               </button>
-              <ExportButtons url="/api/trade/export/" :params="exportParams" />
+              <ExportButtons url="/api/trade/export/" :params="filters" />
             </div>
           </div>
           <div class="table-wrap trades-scroll">
@@ -231,9 +200,6 @@ watch(tradePage, loadTrades);
                 <tr>
                   <th>Создана</th>
                   <th>Исполнена</th>
-                  <th v-if="profileStore.isSuperuser">
-                    Пользователь <span class="admin-only-tag">админ</span>
-                  </th>
                   <th>Портфель</th>
                   <th>Инструмент</th>
                   <th>Операция</th>
@@ -259,11 +225,6 @@ watch(tradePage, loadTrades);
                       v-model="filters.executed"
                     />
                   </th>
-                  <th v-if="profileStore.isSuperuser">
-                    <select class="filter-select">
-                      <option value="">Все</option>
-                    </select>
-                  </th>
                   <th>
                     <select v-model="filters.portfolio" class="filter-select">
                       <option value="">Все</option>
@@ -285,7 +246,7 @@ watch(tradePage, loadTrades);
                     />
                   </th>
                   <th>
-                    <select class="filter-select" v-model="filters.orderType">
+                    <select class="filter-select" v-model="filters.order_type">
                       <option value="">Все</option>
                       <option value="buy">Покупка</option>
                       <option value="sell">Продажа</option>
@@ -294,7 +255,7 @@ watch(tradePage, loadTrades);
                   <th>
                     <select
                       class="filter-select"
-                      v-model="filters.executionType"
+                      v-model="filters.execution_type"
                     >
                       <option value="">Все</option>
                       <option value="market">Рыночная</option>
@@ -309,13 +270,13 @@ watch(tradePage, loadTrades);
                         class="filter-input"
                         type="number"
                         placeholder="от"
-                        v-model.number="filters.totalFrom"
+                        v-model.number="filters.total_from"
                       />
                       <input
                         class="filter-input"
                         type="number"
                         placeholder="до"
-                        v-model.number="filters.totalTo"
+                        v-model.number="filters.total_to"
                       />
                     </div>
                   </th>
@@ -331,12 +292,11 @@ watch(tradePage, loadTrades);
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="trade in tradeRows" :key="trade.id">
-                  <td class="num">{{ trade.createdText }}</td>
+                <tr v-for="trade in tradeList" :key="trade.id">
+                  <td class="num">{{ formatDate(trade.created_at) }}</td>
                   <td class="num" :class="{ 'text-muted': !trade.executed_at }">
-                    {{ trade.executedText }}
+                    {{ formatDate(trade.executed_at) }}
                   </td>
-                  <td v-if="profileStore.isSuperuser" class="text-muted">—</td>
                   <td>
                     <router-link
                       :to="{
@@ -344,7 +304,7 @@ watch(tradePage, loadTrades);
                         params: { id: trade.portfolio },
                       }"
                     >
-                      {{ trade.portfolioName }}
+                      {{ trade.portfolio_name ?? "—" }}
                     </router-link>
                   </td>
                   <td>
@@ -367,9 +327,21 @@ watch(tradePage, loadTrades);
                       {{ executionTypeLabels[trade.execution_type] }}
                     </span>
                   </td>
-                  <td class="col-num num">{{ trade.quantityText }}</td>
-                  <td class="col-num num">{{ trade.priceText }}</td>
-                  <td class="col-num num">{{ trade.totalText }}</td>
+                  <td class="col-num num">
+                    {{ formatQuantity(trade.quantity) }}
+                  </td>
+                  <td class="col-num num">
+                    {{
+                      formatTradeAmount(trade.execution_price ?? trade.price)
+                    }}
+                  </td>
+                  <td class="col-num num">
+                    {{
+                      trade.execution_price == null && trade.price == null
+                        ? "—"
+                        : formatTradeAmount(trade.total_amount)
+                    }}
+                  </td>
                   <td>
                     <span class="badge" :class="`badge-${trade.status}`">
                       {{ statusLabels[trade.status] }}
@@ -385,19 +357,14 @@ watch(tradePage, loadTrades);
                     >
                   </td>
                 </tr>
-                <tr v-if="!tradeRows.length">
-                  <td
-                    :colspan="profileStore.isSuperuser ? 12 : 11"
-                    class="text-muted"
-                  >
-                    Сделок нет
-                  </td>
+                <tr v-if="!tradeList.length">
+                  <td colspan="11" class="text-muted">Сделок нет</td>
                 </tr>
               </tbody>
             </table>
           </div>
           <div class="table-footer">
-            <span>Показано {{ tradeRows.length }} из {{ tradeCount }}</span>
+            <span>Показано {{ tradeList.length }} из {{ tradeCount }}</span>
           </div>
           <PaginationControls
             v-if="tradeCount"

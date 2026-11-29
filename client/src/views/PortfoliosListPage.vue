@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeMount, ref, watch } from "vue";
+import { onBeforeMount, ref, watch } from "vue";
 import HeaderNavbar from "@/components/HeaderNavbar.vue";
 import AppIcon from "@/components/AppIcon.vue";
 import StatCard from "@/components/StatCard.vue";
@@ -19,7 +19,6 @@ import {
   formatCompactSigned,
 } from "@/utils/format";
 import { toFormData, errorText } from "@/utils/apiHelper";
-import { listResults } from "@/utils/lists";
 import PaginationControls from "@/components/PaginationControls.vue";
 
 const profileStore = useProfileStore();
@@ -33,91 +32,47 @@ const usersList = ref([]);
 const page = ref(1);
 const pageSize = 20;
 const totalCount = ref(0);
-const portfolioStats = ref(null);
-
-function filterParams() {
-  const params = {};
-  if (profileStore.isSuperuser && filters.value.userId) {
-    params.user = filters.value.userId;
-  }
-  if (filters.value.name) params.search = filters.value.name;
-  if (filters.value.balanceFrom !== "") {
-    params.balance_from = filters.value.balanceFrom;
-  }
-  if (filters.value.balanceTo !== "") {
-    params.balance_to = filters.value.balanceTo;
-  }
-  if (filters.value.valueFrom !== "") {
-    params.value_from = filters.value.valueFrom;
-  }
-  if (filters.value.valueTo !== "") {
-    params.value_to = filters.value.valueTo;
-  }
-  return params;
-}
-
-const exportParams = computed(filterParams);
+const portfolioStats = ref({
+  totalValue: 0,
+  balance: 0,
+  profit: 0,
+  avg: 0,
+  freeShare: 0,
+  profitPercent: 0,
+});
 
 async function loadPortfolios() {
   const params = {
-    ...filterParams(),
+    ...filters.value,
     page: page.value,
     page_size: pageSize,
   };
-  const requests = [
+  const [portfolios, stats] = await Promise.all([
     axios.get("/api/portfolio/", { params }),
     axios.get("/api/portfolio/stats/", { params: { user: params.user } }),
-  ];
-  if (profileStore.isSuperuser) {
-    requests.push(axios.get("/api/profile/users/"));
-  }
-
-  const [portfolios, stats, users] = await Promise.all(requests);
-  portfolioList.value = listResults(portfolios.data);
-  totalCount.value = portfolios.data.count ?? portfolioList.value.length;
+  ]);
+  portfolioList.value = portfolios.data.results;
+  totalCount.value = portfolios.data.count;
   portfolioStats.value = stats.data;
-  if (users) usersList.value = users.data;
 }
 
 onBeforeMount(loadPortfolios);
-watch(page, loadPortfolios);
 
-const portfolioRows = computed(() =>
-  portfolioList.value.map((p) => {
-    const positionsValue = Number(p.positions_value ?? 0);
-    const cost = Number(p.positions_cost ?? 0);
-    const profit = positionsValue - cost;
-    const percent = cost ? (profit / cost) * 100 : 0;
-    return {
-      ...p,
-      positionsCount: Number(p.positions_count ?? 0),
-      valueText: `${formatPrice(p.total_value)} ₽`,
-      profitText: `${formatSigned(profit)} ₽`,
-      change: cost ? `${formatSigned(percent)}%` : "",
-      isUp: profit >= 0,
-    };
-  }),
-);
-
-const totals = computed(() => {
-  const stats = portfolioStats.value ?? {};
-  return {
-    value: Number(stats.totalValue ?? 0),
-    balance: Number(stats.balance ?? 0),
-    profit: Number(stats.profit ?? 0),
-    avg: Number(stats.avg ?? 0),
-    freeShare: Number(stats.freeShare ?? 0),
-    profitPercent: Number(stats.profitPercent ?? 0),
-  };
+onBeforeMount(async () => {
+  if (!profileStore.isSuperuser) return;
+  const { data } = await axios.get("/api/profile/users/");
+  usersList.value = data;
 });
 
+watch(page, loadPortfolios);
+
 const emptyFilters = () => ({
-  name: "",
-  balanceFrom: "",
-  balanceTo: "",
-  valueFrom: "",
-  valueTo: "",
-  userId: "",
+  search: "",
+  balance_from: "",
+  balance_to: "",
+  value_from: "",
+  value_to: "",
+  user: "",
 });
 const filters = ref(emptyFilters());
 
@@ -186,7 +141,7 @@ async function confirmDelete() {
         <ExportButtons
           :small="false"
           url="/api/portfolio/export/"
-          :params="exportParams"
+          :params="filters"
         />
         <button
           class="btn btn-primary"
@@ -203,23 +158,23 @@ async function confirmDelete() {
       <StatCard
         label="Портфелей"
         :value="totalCount"
-        :hint="`по фильтру: ${portfolioRows.length}`"
+        :hint="`на странице: ${portfolioList.length}`"
       />
       <StatCard
         label="Общая стоимость"
-        :value="`${formatCompact(totals.value)} ₽`"
-        :hint="`средняя ${formatCompact(totals.avg)} ₽`"
+        :value="`${formatCompact(portfolioStats.totalValue)} ₽`"
+        :hint="`средняя ${formatCompact(portfolioStats.avg)} ₽`"
       />
       <StatCard
         label="Свободные средства"
-        :value="`${formatCompact(totals.balance)} ₽`"
-        :hint="`${formatPrice(totals.freeShare)}% от стоимости`"
+        :value="`${formatCompact(portfolioStats.balance)} ₽`"
+        :hint="`${formatPrice(portfolioStats.freeShare)}% от стоимости`"
       />
       <StatCard
         label="Прибыль / убыток"
-        :value="`${formatCompactSigned(totals.profit)} ₽`"
-        :hint="`${formatSigned(totals.profitPercent)}% к вложенному в позиции`"
-        :tone="totals.profit >= 0 ? 'up' : 'down'"
+        :value="`${formatCompactSigned(portfolioStats.profit)} ₽`"
+        :hint="`${formatSigned(portfolioStats.profitPercent)}% к вложенному в позиции`"
+        :tone="portfolioStats.profit >= 0 ? 'up' : 'down'"
       />
     </section>
 
@@ -231,7 +186,7 @@ async function confirmDelete() {
           class="form-input"
           type="search"
           placeholder="Поиск по названию"
-          v-model="filters.name"
+          v-model="filters.search"
         />
       </div>
       <div class="form-field">
@@ -242,13 +197,13 @@ async function confirmDelete() {
             class="form-input"
             type="number"
             placeholder="от"
-            v-model.number="filters.balanceFrom"
+            v-model.number="filters.balance_from"
           />
           <input
             class="form-input"
             type="number"
             placeholder="до"
-            v-model.number="filters.balanceTo"
+            v-model.number="filters.balance_to"
           />
         </div>
       </div>
@@ -260,13 +215,13 @@ async function confirmDelete() {
             class="form-input"
             type="number"
             placeholder="от"
-            v-model.number="filters.valueFrom"
+            v-model.number="filters.value_from"
           />
           <input
             class="form-input"
             type="number"
             placeholder="до"
-            v-model.number="filters.valueTo"
+            v-model.number="filters.value_to"
           />
         </div>
       </div>
@@ -274,7 +229,7 @@ async function confirmDelete() {
         <label class="form-label" for="pf-owner">
           Владелец <span class="admin-only-tag">админ</span>
         </label>
-        <select id="pf-owner" v-model="filters.userId" class="form-select">
+        <select id="pf-owner" v-model="filters.user" class="form-select">
           <option value="">Все пользователи</option>
           <option v-for="user in usersList" :key="user.id" :value="user.id">
             {{ user.username }} (ID: {{ user.id }})
@@ -292,14 +247,9 @@ async function confirmDelete() {
       aria-label="Список портфелей"
     >
       <PortfolioCard
-        v-for="portfolio in portfolioRows"
+        v-for="portfolio in portfolioList"
         :key="portfolio.id"
         :portfolio="portfolio"
-        :value="portfolio.valueText"
-        :change="portfolio.change"
-        :is-up="portfolio.isUp"
-        :positions-count="portfolio.positionsCount"
-        :profit="portfolio.profitText"
         @open-cover="portfolio.cover_image && (coverPortfolio = portfolio)"
         @edit="openForm(portfolio)"
         @delete="deletePortfolio = portfolio"

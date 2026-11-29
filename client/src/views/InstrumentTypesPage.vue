@@ -17,29 +17,14 @@ const typesList = ref([]);
 const page = ref(1);
 const pageSize = 20;
 const totalCount = ref(0);
-const globalStats = ref({ type_count: 0, instrument_count: 0 });
+const globalStats = ref(null);
 
-const emptyFilters = () => ({ id: "", name: "", countFrom: "", countTo: "" });
+const emptyFilters = () => ({ id: "", name: "", count_from: "", count_to: "" });
 const filters = ref(emptyFilters());
-
-function filterParams() {
-  const params = {};
-  if (filters.value.id !== "") params.id = filters.value.id;
-  if (filters.value.name) params.name = filters.value.name;
-  if (filters.value.countFrom !== "") {
-    params.count_from = filters.value.countFrom;
-  }
-  if (filters.value.countTo !== "") {
-    params.count_to = filters.value.countTo;
-  }
-  return params;
-}
-
-const exportParams = computed(filterParams);
 
 async function loadTypes() {
   const params = {
-    ...filterParams(),
+    ...filters.value,
     page: page.value,
     page_size: pageSize,
   };
@@ -56,17 +41,12 @@ onBeforeMount(loadTypes);
 watch(page, loadTypes);
 
 const stats = computed(() => {
-  const list = typesList.value;
-  const total = globalStats.value.instrument_count ?? 0;
-  const largest = list.length
-    ? list.reduce((a, b) => (b.instruments_count > a.instruments_count ? b : a))
-    : null;
+  const total = globalStats.value?.instrument_count ?? 0;
+  const typeCount = globalStats.value?.type_count ?? 0;
   return {
     total,
-    avg: globalStats.value.type_count
-      ? Math.round(total / globalStats.value.type_count)
-      : 0,
-    largest,
+    avg: typeCount ? Math.round(total / typeCount) : 0,
+    largest: globalStats.value?.largest,
   };
 });
 
@@ -169,10 +149,7 @@ async function confirmDelete() {
           >
         </h2>
         <div class="export-actions">
-          <ExportButtons
-            url="/api/instrumenttype/export/"
-            :params="exportParams"
-          />
+          <ExportButtons url="/api/instrumenttype/export/" :params="filters" />
         </div>
       </div>
       <div class="table-wrap">
@@ -207,13 +184,13 @@ async function confirmDelete() {
                     class="filter-input"
                     type="number"
                     placeholder="от"
-                    v-model.number="filters.countFrom"
+                    v-model.number="filters.count_from"
                   />
                   <input
                     class="filter-input"
                     type="number"
                     placeholder="до"
-                    v-model.number="filters.countTo"
+                    v-model.number="filters.count_to"
                   />
                 </div>
               </th>

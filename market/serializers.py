@@ -60,6 +60,7 @@ class PortfolioSerializer(serializers.ModelSerializer):
 
 
 class PositionSerializer(serializers.ModelSerializer):
+    portfolio_name = serializers.CharField(source="portfolio.name", read_only=True)
     instrument_info = InstrumentSerializer(source='instrument', read_only=True)
     position_value = serializers.DecimalField(
         max_digits=30, decimal_places=8, read_only=True
@@ -70,16 +71,18 @@ class PositionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Position
-        fields = ['id', 'portfolio', 'instrument', 
+        fields = ['id', 'portfolio', 'portfolio_name', 'instrument',
                   'instrument_info', 'quantity', 
                   'average_price','position_value','position_profit']
         read_only_fields = ['portfolio', 'instrument', 'quantity', 'average_price']
 
 
 class PriceHistorySerializer(serializers.ModelSerializer):
+    change_percent = serializers.FloatField(read_only=True)
+
     class Meta:
         model = PriceHistory
-        fields = ['id', 'instrument', 'price', 'timestamp']
+        fields = ['id', 'instrument', 'price', 'timestamp', 'change_percent']
         read_only_fields = ['instrument', 'price', 'timestamp']
 
 

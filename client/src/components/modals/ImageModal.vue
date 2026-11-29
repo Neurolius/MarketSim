@@ -18,8 +18,8 @@ const props = defineProps({
 });
 
 const currentIndex = ref(props.initialIndex);
-const currentSrc = computed(() =>
-  props.images[currentIndex.value]?.image ?? "",
+const currentSrc = computed(
+  () => props.images[currentIndex.value]?.image ?? "",
 );
 
 function showPrevious() {

@@ -1,33 +1,19 @@
 <script setup>
+import { computed } from "vue";
 import AppIcon from "@/components/AppIcon.vue";
-import { formatPrice } from "@/utils/format";
+import { formatPrice, formatSigned } from "@/utils/format";
 
-defineProps({
-  portfolio: {
-    type: Object,
-    required: true,
-  },
-  value: {
-    type: String,
-    default: "—",
-  },
-  change: {
-    type: String,
-    default: "",
-  },
-  isUp: {
-    type: Boolean,
-    default: true,
-  },
-  positionsCount: {
-    type: [Number, String],
-    default: "—",
-  },
-  profit: {
-    type: String,
-    default: "—",
-  },
+const props = defineProps({
+  portfolio: { type: Object, required: true },
 });
+
+const cost = computed(() => Number(props.portfolio.positions_cost ?? 0));
+const profit = computed(
+  () => Number(props.portfolio.positions_value ?? 0) - cost.value,
+);
+const profitPercent = computed(() =>
+  cost.value ? (profit.value / cost.value) * 100 : null,
+);
 
 defineEmits(["open-cover", "edit", "delete"]);
 </script>
@@ -45,16 +31,18 @@ defineEmits(["open-cover", "edit", "delete"]);
           {{ portfolio.name }}
         </router-link>
         <span
-          v-if="change"
+          v-if="profitPercent !== null"
           class="price-change price-change-pill"
-          :class="isUp ? 'is-up' : 'is-down'"
+          :class="profit >= 0 ? 'is-up' : 'is-down'"
         >
-          {{ change }}
+          {{ formatSigned(profitPercent) }}%
         </span>
       </h2>
       <div>
         <div class="meta-label">Стоимость</div>
-        <div class="portfolio-card-value">{{ value }}</div>
+        <div class="portfolio-card-value">
+          {{ formatPrice(portfolio.total_value) }} ₽
+        </div>
       </div>
       <div class="portfolio-card-meta">
         <div>
@@ -63,12 +51,12 @@ defineEmits(["open-cover", "edit", "delete"]);
         </div>
         <div>
           <div class="meta-label">Позиций</div>
-          <div class="num">{{ positionsCount }}</div>
+          <div class="num">{{ portfolio.positions_count ?? 0 }}</div>
         </div>
         <div>
           <div class="meta-label">П/У</div>
-          <div class="num" :class="isUp ? 'text-up' : 'text-down'">
-            {{ profit }}
+          <div class="num" :class="profit >= 0 ? 'text-up' : 'text-down'">
+            {{ formatSigned(profit) }} ₽
           </div>
         </div>
       </div>

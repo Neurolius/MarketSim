@@ -20,19 +20,14 @@ const activeUntilText = computed(() =>
 );
 
 async function loadStatus() {
-  error.value = "";
-  try {
-    const [setupResponse, statusResponse] = await Promise.all([
-      axios.get("/api/profile/otp-setup/"),
-      axios.get("/api/profile/otp-status/"),
-    ]);
-    isConfigured.value = setupResponse.data.configured;
-    secret.value = setupResponse.data.secret ?? "";
-    isConfirmed.value = statusResponse.data.confirmed;
-    activeUntil.value = statusResponse.data.active_until ?? "";
-  } catch (requestError) {
-    error.value = errorText(requestError);
-  }
+  const [setupResponse, statusResponse] = await Promise.all([
+    axios.get("/api/profile/otp-setup/"),
+    axios.get("/api/profile/otp-status/"),
+  ]);
+  isConfigured.value = setupResponse.data.configured;
+  secret.value = setupResponse.data.secret ?? "";
+  isConfirmed.value = statusResponse.data.confirmed;
+  activeUntil.value = statusResponse.data.active_until ?? "";
 }
 
 async function verifyCode() {
@@ -81,7 +76,7 @@ onBeforeMount(loadStatus);
             {{
               isConfirmed
                 ? `Изменение данных разрешено до ${activeUntilText}`
-                : "Подтвердите код, чтобы разрешить изменение данных на 10 минут"
+                : "Подтвердите код, чтобы изменять данные"
             }}
           </div>
         </div>

@@ -1,6 +1,7 @@
 <script setup>
-import { computed, onBeforeMount, ref, watch } from "vue";
+import { onBeforeMount, ref, watch } from "vue";
 import HeaderNavbar from "@/components/HeaderNavbar.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import AppIcon from "@/components/AppIcon.vue";
 import StatCard from "@/components/StatCard.vue";
 import ExportButtons from "@/components/ExportButtons.vue";
@@ -22,8 +23,7 @@ import {
   formatCompactSigned,
 } from "@/utils/format";
 import { toFormData, errorText } from "@/utils/apiHelper";
-import { byId, listResults } from "@/utils/lists";
-import { calcPosition } from "@/utils/positions";
+import { positionProfitPercent } from "@/utils/positions";
 import {
   orderTypeLabels,
   executionTypeLabels,
@@ -40,10 +40,20 @@ const route = useRoute();
 const router = useRouter();
 
 const portfolio = ref(null);
+const loadError = ref("");
 const positionList = ref([]);
 const tradeList = ref([]);
 const typesList = ref([]);
-const portfolioStats = ref(null);
+const portfolioStats = ref({
+  balance: 0,
+  positionsValue: 0,
+  totalValue: 0,
+  profit: 0,
+  profitPercent: 0,
+  positionsCount: 0,
+  tradeCount: 0,
+  pendingCount: 0,
+});
 const pageSize = 20;
 const positionPage = ref(1);
 const tradePage = ref(1);
@@ -53,86 +63,47 @@ const tradeCount = ref(0);
 const emptyPositionFilters = () => ({
   ticker: "",
   type: "",
-  qtyFrom: "",
-  qtyTo: "",
-  valueFrom: "",
-  valueTo: "",
+  quantity_from: "",
+  quantity_to: "",
+  value_from: "",
+  value_to: "",
   result: "",
 });
 const positionFilters = ref(emptyPositionFilters());
 
 const emptyTradeFilters = () => ({
-  date: "",
+  created: "",
   ticker: "",
-  orderType: "",
-  executionType: "",
+  order_type: "",
+  execution_type: "",
   status: "",
 });
 const tradeFilters = ref(emptyTradeFilters());
 
-function positionFilterParams() {
-  const params = { portfolio: route.params.id };
-  const filters = {
-    ticker: positionFilters.value.ticker,
-    type: positionFilters.value.type,
-    quantity_from: positionFilters.value.qtyFrom,
-    quantity_to: positionFilters.value.qtyTo,
-    value_from: positionFilters.value.valueFrom,
-    value_to: positionFilters.value.valueTo,
-    result: positionFilters.value.result,
-  };
-  Object.entries(filters).forEach(([key, value]) => {
-    if (value !== "") params[key] = value;
-  });
-  return params;
-}
-
-function positionParams() {
-  return {
-    ...positionFilterParams(),
-    page: positionPage.value,
-    page_size: pageSize,
-  };
-}
-
-function tradeFilterParams() {
-  const params = { portfolio: route.params.id };
-  const filters = {
-    created: tradeFilters.value.date,
-    ticker: tradeFilters.value.ticker,
-    order_type: tradeFilters.value.orderType,
-    execution_type: tradeFilters.value.executionType,
-    status: tradeFilters.value.status,
-  };
-  Object.entries(filters).forEach(([key, value]) => {
-    if (value) params[key] = value;
-  });
-  return params;
-}
-
-function tradeParams() {
-  return {
-    ...tradeFilterParams(),
-    page: tradePage.value,
-    page_size: pageSize,
-  };
-}
-
-const positionExportParams = computed(positionFilterParams);
-const tradeExportParams = computed(tradeFilterParams);
-
 async function loadPositions() {
   const { data } = await axios.get("/api/position/", {
-    params: positionParams(),
+    params: {
+      portfolio: route.params.id,
+      ...positionFilters.value,
+      page: positionPage.value,
+      page_size: pageSize,
+    },
   });
-  positionList.value = listResults(data);
-  positionCount.value = data.count ?? positionList.value.length;
+  positionList.value = data.results;
+  positionCount.value = data.count;
 }
 
 async function loadTrades() {
-  const { data } = await axios.get("/api/trade/", { params: tradeParams() });
-  tradeList.value = listResults(data);
-  tradeCount.value = data.count ?? tradeList.value.length;
+  const { data } = await axios.get("/api/trade/", {
+    params: {
+      portfolio: route.params.id,
+      ...tradeFilters.value,
+      page: tradePage.value,
+      page_size: pageSize,
+    },
+  });
+  tradeList.value = data.results;
+  tradeCount.value = data.count;
 }
 
 async function loadPortfolio() {
@@ -143,44 +114,21 @@ async function loadPortfolio() {
     axios.get("/api/portfolio/stats/", { params: { portfolio: id } }),
   ]);
   portfolio.value = portfolioRes.data;
-  typesList.value = listResults(typesRes.data);
+  typesList.value = typesRes.data.results;
   portfolioStats.value = statsRes.data;
   await Promise.all([loadPositions(), loadTrades()]);
 }
 
 onBeforeMount(async () => {
-  await loadPortfolio();
-});
-
-const positionRows = computed(() => {
-  return positionList.value.map((pos) => {
-    const c = calcPosition(pos);
-    return {
-      ...pos,
-      typeName: pos.instrument_info.instrument_type_name,
-      quantityText: formatQuantity(c.quantity),
-      averageText: formatPrice(c.average),
-      currentText: formatPrice(c.current),
-      valueText: formatPrice(c.value),
-      profitText: `${formatSigned(c.profit)} ₽`,
-      percentText: `${formatSigned(c.percent)}%`,
-      isUp: c.profit >= 0,
-    };
-  });
-});
-
-const totals = computed(() => {
-  const stats = portfolioStats.value ?? {};
-  return {
-    balance: Number(stats.balance ?? 0),
-    positionsValue: Number(stats.positionsValue ?? 0),
-    value: Number(stats.totalValue ?? 0),
-    profit: Number(stats.profit ?? 0),
-    percent: Number(stats.profitPercent ?? 0),
-    positionsCount: Number(stats.positionsCount ?? 0),
-    tradeCount: Number(stats.tradeCount ?? 0),
-    pendingCount: Number(stats.pendingCount ?? 0),
-  };
+  try {
+    await loadPortfolio();
+  } catch (error) {
+    if (error.response?.status === 404) {
+      await router.replace("/404");
+      return;
+    }
+    loadError.value = "Попробуйте обновить страницу.";
+  }
 });
 
 const formError = ref("");
@@ -211,13 +159,14 @@ async function savePortfolio(data) {
 async function deletePortfolio() {
   try {
     await axios.delete(`/api/portfolio/${portfolio.value.id}/`);
-    router.push("portfolios");
+    router.push({ name: "portfolios" });
   } catch (e) {
     alert(errorText(e));
   }
 }
 
 const sellError = ref("");
+const submittedTrade = ref(null);
 
 function openSell(position) {
   sellError.value = "";
@@ -226,9 +175,10 @@ function openSell(position) {
 
 async function onSell(data) {
   sellError.value = "";
+  submittedTrade.value = null;
   isSaving.value = true;
   try {
-    await axios.post(
+    const response = await axios.post(
       "/api/trade/",
       toFormData({
         ...data,
@@ -237,6 +187,7 @@ async function onSell(data) {
         order_type: "sell",
       }),
     );
+    submittedTrade.value = response.data;
     sellPosition.value = null;
     await loadPortfolio();
   } catch (e) {
@@ -308,7 +259,21 @@ watch(tradePage, loadTrades);
 
 <template>
   <HeaderNavbar />
-  <main v-if="portfolio" class="page">
+  <main v-if="loadError" class="page">
+    <section class="card">
+      <EmptyState
+        icon="alert"
+        title="Не удалось открыть портфель"
+        :text="loadError"
+        danger
+      >
+        <router-link :to="{ name: 'portfolios' }" class="btn btn-secondary">
+          К портфелям
+        </router-link>
+      </EmptyState>
+    </section>
+  </main>
+  <main v-else-if="portfolio" class="page">
     <nav class="breadcrumbs">
       <router-link :to="{ name: 'portfolios' }">Портфели</router-link>
       <span class="breadcrumbs-sep">/</span>
@@ -350,31 +315,47 @@ watch(tradePage, loadTrades);
     <section class="stats-grid">
       <StatCard
         label="Стоимость"
-        :value="`${formatCompact(totals.value)} ₽`"
+        :value="`${formatCompact(portfolioStats.totalValue)} ₽`"
         hint="баланс + позиции"
       />
       <StatCard
         label="Баланс"
-        :value="`${formatCompact(totals.balance)} ₽`"
+        :value="`${formatCompact(portfolioStats.balance)} ₽`"
         hint="доступно для покупок"
       />
       <StatCard
         label="В позициях"
-        :value="`${formatCompact(totals.positionsValue)} ₽`"
-        :hint="`инструментов: ${totals.positionsCount}`"
+        :value="`${formatCompact(portfolioStats.positionsValue)} ₽`"
+        :hint="`инструментов: ${portfolioStats.positionsCount}`"
       />
       <StatCard
         label="П/У по позициям"
-        :value="`${formatCompactSigned(totals.profit)} ₽`"
-        :hint="`${formatSigned(totals.percent)}% от вложенного`"
-        :tone="totals.profit >= 0 ? 'up' : 'down'"
+        :value="`${formatCompactSigned(portfolioStats.profit)} ₽`"
+        :hint="`${formatSigned(portfolioStats.profitPercent)}% от вложенного`"
+        :tone="portfolioStats.profit >= 0 ? 'up' : 'down'"
       />
       <StatCard
         label="Сделок"
-        :value="totals.tradeCount"
-        :hint="`ожидают исполнения: ${totals.pendingCount}`"
+        :value="portfolioStats.tradeCount"
+        :hint="`ожидают исполнения: ${portfolioStats.pendingCount}`"
       />
     </section>
+
+    <div
+      v-if="submittedTrade"
+      class="alert"
+      :class="
+        submittedTrade.status === 'cancelled' ? 'alert-error' : 'alert-info'
+      "
+    >
+      <span>
+        Заявка №{{ submittedTrade.id }}:
+        {{ statusLabels[submittedTrade.status] }}.
+        <template v-if="submittedTrade.status === 'pending'">
+          Баланс и позиции изменятся при исполнении.
+        </template>
+      </span>
+    </div>
 
     <section class="card">
       <div class="table-toolbar">
@@ -385,7 +366,7 @@ watch(tradePage, loadTrades);
         <div class="export-actions">
           <ExportButtons
             url="/api/position/export/"
-            :params="positionExportParams"
+            :params="{ portfolio: route.params.id, ...positionFilters }"
           />
         </div>
       </div>
@@ -432,13 +413,13 @@ watch(tradePage, loadTrades);
                     class="filter-input"
                     type="number"
                     placeholder="от"
-                    v-model.number="positionFilters.qtyFrom"
+                    v-model.number="positionFilters.quantity_from"
                   />
                   <input
                     class="filter-input"
                     type="number"
                     placeholder="до"
-                    v-model.number="positionFilters.qtyTo"
+                    v-model.number="positionFilters.quantity_to"
                   />
                 </div>
               </th>
@@ -450,13 +431,13 @@ watch(tradePage, loadTrades);
                     class="filter-input"
                     type="number"
                     placeholder="от"
-                    v-model.number="positionFilters.valueFrom"
+                    v-model.number="positionFilters.value_from"
                   />
                   <input
                     class="filter-input"
                     type="number"
                     placeholder="до"
-                    v-model.number="positionFilters.valueTo"
+                    v-model.number="positionFilters.value_to"
                   />
                 </div>
               </th>
@@ -471,7 +452,7 @@ watch(tradePage, loadTrades);
             </tr>
           </thead>
           <tbody>
-            <tr v-for="position in positionRows" :key="position.id">
+            <tr v-for="position in positionList" :key="position.id">
               <td>
                 <div class="cell-instrument">
                   <InstrumentLogo
@@ -496,24 +477,38 @@ watch(tradePage, loadTrades);
                 </div>
               </td>
               <td>
-                <span class="badge badge-type">{{ position.typeName }}</span>
+                <span class="badge badge-type">{{
+                  position.instrument_info.instrument_type_name
+                }}</span>
               </td>
-              <td class="col-num num">{{ position.quantityText }}</td>
-              <td class="col-num num">{{ position.averageText }} ₽</td>
-              <td class="col-num num">{{ position.currentText }} ₽</td>
-              <td class="col-num num">{{ position.valueText }} ₽</td>
+              <td class="col-num num">
+                {{ formatQuantity(position.quantity) }}
+              </td>
+              <td class="col-num num">
+                {{ formatPrice(position.average_price) }} ₽
+              </td>
+              <td class="col-num num">
+                {{ formatPrice(position.instrument_info.current_price) }} ₽
+              </td>
+              <td class="col-num num">
+                {{ formatPrice(position.position_value) }} ₽
+              </td>
               <td class="col-num">
                 <div
                   class="price-change"
-                  :class="position.isUp ? 'is-up' : 'is-down'"
+                  :class="
+                    Number(position.position_profit) >= 0 ? 'is-up' : 'is-down'
+                  "
                 >
-                  {{ position.profitText }}
+                  {{ formatSigned(position.position_profit) }} ₽
                 </div>
                 <div
                   class="price-change text-xs"
-                  :class="position.isUp ? 'is-up' : 'is-down'"
+                  :class="
+                    Number(position.position_profit) >= 0 ? 'is-up' : 'is-down'
+                  "
                 >
-                  {{ position.percentText }}
+                  {{ formatSigned(positionProfitPercent(position)) }}%
                 </div>
               </td>
               <td class="col-actions">
@@ -526,7 +521,7 @@ watch(tradePage, loadTrades);
                 </button>
               </td>
             </tr>
-            <tr v-if="!positionRows.length">
+            <tr v-if="!positionList.length">
               <td colspan="8" class="text-muted">Позиций нет</td>
             </tr>
           </tbody>
@@ -536,15 +531,15 @@ watch(tradePage, loadTrades);
         <span
           >Итого в позициях:
           <strong class="num"
-            >{{ formatPrice(totals.positionsValue) }} ₽</strong
+            >{{ formatPrice(portfolioStats.positionsValue) }} ₽</strong
           ></span
         >
         <span
           >Общий П/У:
           <span
             class="price-change"
-            :class="totals.profit >= 0 ? 'is-up' : 'is-down'"
-            >{{ formatSigned(totals.profit) }} ₽</span
+            :class="portfolioStats.profit >= 0 ? 'is-up' : 'is-down'"
+            >{{ formatSigned(portfolioStats.profit) }} ₽</span
           >
         </span>
       </div>
@@ -563,7 +558,10 @@ watch(tradePage, loadTrades);
           <span class="table-count">{{ tradeCount }}</span>
         </h2>
         <div class="export-actions">
-          <ExportButtons url="/api/trade/export/" :params="tradeExportParams" />
+          <ExportButtons
+            url="/api/trade/export/"
+            :params="{ portfolio: route.params.id, ...tradeFilters }"
+          />
         </div>
       </div>
       <div class="table-wrap">
@@ -586,7 +584,7 @@ watch(tradePage, loadTrades);
                 <input
                   class="filter-input"
                   type="date"
-                  v-model="tradeFilters.date"
+                  v-model="tradeFilters.created"
                 />
               </th>
               <th>
@@ -598,7 +596,7 @@ watch(tradePage, loadTrades);
                 />
               </th>
               <th>
-                <select class="filter-select" v-model="tradeFilters.orderType">
+                <select class="filter-select" v-model="tradeFilters.order_type">
                   <option value="">Все</option>
                   <option value="buy">Покупка</option>
                   <option value="sell">Продажа</option>
@@ -606,7 +604,7 @@ watch(tradePage, loadTrades);
               </th>
               <th>
                 <select
-                  v-model="tradeFilters.executionType"
+                  v-model="tradeFilters.execution_type"
                   class="filter-select"
                 >
                   <option value="">Все</option>

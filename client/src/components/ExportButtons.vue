@@ -2,7 +2,6 @@
 import { ref } from "vue";
 import axios from "axios";
 import AppIcon from "@/components/AppIcon.vue";
-import { errorText } from "@/utils/apiHelper";
 
 const props = defineProps({
   small: {
@@ -41,11 +40,8 @@ async function downloadExcel() {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-  } catch (error) {
-    exportError.value =
-      error.response?.data instanceof Blob
-        ? "Не удалось экспортировать файл"
-        : errorText(error);
+  } catch {
+    exportError.value = "Не удалось экспортировать файл";
   } finally {
     isExporting.value = false;
   }

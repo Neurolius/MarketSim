@@ -1,6 +1,6 @@
 <script setup>
-import AppIcon from '@/components/AppIcon.vue'
-import BaseModal from '@/components/BaseModal.vue'
+import AppIcon from "@/components/AppIcon.vue";
+import BaseModal from "@/components/BaseModal.vue";
 
 defineProps({
   title: {
@@ -9,15 +9,15 @@ defineProps({
   },
   text: {
     type: String,
-    default: 'Действие нельзя отменить.',
+    default: "Действие нельзя отменить.",
   },
   confirmText: {
     type: String,
-    default: 'Удалить',
+    default: "Удалить",
   },
-})
+});
 
-defineEmits(['close', 'confirm'])
+defineEmits(["close", "confirm"]);
 </script>
 
 <template>
@@ -31,8 +31,12 @@ defineEmits(['close', 'confirm'])
     </div>
 
     <template #footer>
-      <button class="btn btn-secondary" type="button" @click="$emit('close')">Отмена</button>
-      <button class="btn btn-sell" type="button" @click="$emit('confirm')">{{ confirmText }}</button>
+      <button class="btn btn-secondary" type="button" @click="$emit('close')">
+        Отмена
+      </button>
+      <button class="btn btn-sell" type="button" @click="$emit('confirm')">
+        {{ confirmText }}
+      </button>
     </template>
   </BaseModal>
 </template>

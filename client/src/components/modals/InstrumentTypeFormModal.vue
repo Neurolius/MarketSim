@@ -21,7 +21,7 @@ function submit() {
 
 <template>
   <BaseModal
-    :title="instrumentType ? 'Изменить тип' : 'Новый тип инструмента'"
+    :title="instrumentType?.id ? 'Изменить тип' : 'Новый тип инструмента'"
     size="sm"
     form
     @close="$emit('close')"

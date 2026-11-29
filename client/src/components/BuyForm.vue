@@ -45,7 +45,9 @@ const portfolio = computed(() =>
 );
 const available = computed(() => Number(portfolio.value?.balance ?? 0));
 const unitPrice = computed(() =>
-  isLimit.value ? Number(limitPrice.value) || 0 : props.instrument.rawPrice,
+  isLimit.value
+    ? Number(limitPrice.value) || 0
+    : Number(props.instrument.current_price),
 );
 const total = computed(() => Number(quantity.value) * unitPrice.value);
 const notEnough = computed(() => total.value > available.value);
@@ -165,14 +167,7 @@ defineExpose({
         <div class="order-summary-row">
           <span class="text-muted">Цена</span>
           <span class="num"
-            >{{
-              isLimit
-                ? limitPrice
-                  ? formatPrice(limitPrice)
-                  : "-"
-                : instrument.price
-            }}
-            ₽</span
+            >{{ isLimit && !limitPrice ? "-" : formatPrice(unitPrice) }} ₽</span
           >
         </div>
         <div class="order-summary-row">

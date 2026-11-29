@@ -8,7 +8,6 @@ import AppIcon from "@/components/AppIcon.vue";
 import axios from "axios";
 import { computed, onBeforeMount, ref, watch } from "vue";
 import { formatPrice } from "@/utils/format.js";
-import { listResults } from "@/utils/lists";
 import PaginationControls from "@/components/PaginationControls.vue";
 
 const portfoliosList = ref([]);
@@ -35,8 +34,8 @@ async function loadPortfolios() {
   const { data } = await axios.get("/api/portfolio/", {
     params: { page: portfolioPage.value, page_size: pageSize },
   });
-  portfoliosList.value = listResults(data);
-  portfolioCount.value = data.count ?? portfoliosList.value.length;
+  portfoliosList.value = data.results;
+  portfolioCount.value = data.count;
 }
 
 async function loadDashboard() {
@@ -44,7 +43,7 @@ async function loadDashboard() {
     axios.get("/api/trade/", { params: { page: 1, page_size: 10 } }),
     axios.get("/api/portfolio/stats/"),
   ]);
-  tradeList.value = listResults(trades.data);
+  tradeList.value = trades.data.results;
   portfolioStats.value = stats.data;
 }
 
@@ -65,10 +64,10 @@ watch(leadersPeriod, fetchLeaders);
         <p class="page-subtitle">Сводка по всем портфелям</p>
       </div>
       <div class="page-actions">
-        <router-link :to="'instruments'" class="btn btn-secondary">
+        <router-link :to="{ name: 'instruments' }" class="btn btn-secondary">
           Все инструменты
         </router-link>
-        <router-link :to="'instruments'" class="btn btn-primary">
+        <router-link :to="{ name: 'instruments' }" class="btn btn-primary">
           <AppIcon name="plus" />
           Новая сделка
         </router-link>
@@ -79,7 +78,7 @@ watch(leadersPeriod, fetchLeaders);
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">Портфели</h2>
-          <router-link :to="'portfolios'" class="text-sm"
+          <router-link :to="{ name: 'portfolios' }" class="text-sm"
             >Все портфели</router-link
           >
         </div>
@@ -88,8 +87,6 @@ watch(leadersPeriod, fetchLeaders);
             v-for="portfolio in portfoliosList"
             :key="portfolio.id"
             :portfolio="portfolio"
-            :value="formatPrice(portfolio.total_value)"
-            :positionsCount="portfolio.positions_count ?? 0"
           />
         </div>
         <PaginationControls
@@ -104,7 +101,7 @@ watch(leadersPeriod, fetchLeaders);
           title="Портфелей пока нет"
           text="Создайте первый портфель, задайте стартовый баланс и начните торговать."
         >
-          <router-link :to="'portfolios'" class="btn btn-secondary">
+          <router-link :to="{ name: 'portfolios' }" class="btn btn-secondary">
             Создать портфель
           </router-link>
         </EmptyState>
@@ -118,7 +115,9 @@ watch(leadersPeriod, fetchLeaders);
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">Последние сделки</h2>
-          <router-link :to="'profile'" class="text-sm">Вся история</router-link>
+          <router-link :to="{ name: 'profile' }" class="text-sm"
+            >Вся история</router-link
+          >
         </div>
         <div v-if="tradeList.length" class="trade-list">
           <TradeCard
@@ -134,7 +133,7 @@ watch(leadersPeriod, fetchLeaders);
           title="Сделок ещё не было"
           text="Купите инструмент из каталога — сделка появится здесь."
         >
-          <router-link :to="'instruments'" class="btn btn-secondary">
+          <router-link :to="{ name: 'instruments' }" class="btn btn-secondary">
             Открыть каталог
           </router-link>
         </EmptyState>
@@ -174,7 +173,7 @@ watch(leadersPeriod, fetchLeaders);
             >По изменению цены за
             {{ leadersPeriod === "day" ? "день" : "неделю" }}</span
           >
-          <router-link :to="'instruments'">В каталог</router-link>
+          <router-link :to="{ name: 'instruments' }">В каталог</router-link>
         </div>
       </section>
     </div>

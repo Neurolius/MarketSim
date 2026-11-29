@@ -2,18 +2,7 @@
 import { formatPrice } from "@/utils/format.js";
 
 defineProps({
-  portfolio: {
-    type: Object,
-    required: true,
-  },
-  value: {
-    type: String,
-    default: "-",
-  },
-  positionsCount: {
-    type: [Number, String],
-    default: "-",
-  },
+  portfolio: { type: Object, required: true },
 });
 </script>
 
@@ -23,7 +12,9 @@ defineProps({
     class="portfolio-short-card"
   >
     <div class="portfolio-short-card-head">
-      <span class="badge badge-exec">Позиций: {{ positionsCount }}</span>
+      <span class="badge badge-exec"
+        >Позиций: {{ portfolio.positions_count ?? 0 }}</span
+      >
       <span class="portfolio-short-card-open">Открыть →</span>
     </div>
     <div class="portfolio-short-card-main">
@@ -41,7 +32,9 @@ defineProps({
       </div>
       <div class="portfolio-short-card-amount">
         <span class="portfolio-short-card-label">Стоимость</span>
-        <span class="portfolio-short-card-value">{{ value }}</span>
+        <span class="portfolio-short-card-value">{{
+          formatPrice(portfolio.total_value)
+        }}</span>
       </div>
     </div>
   </router-link>

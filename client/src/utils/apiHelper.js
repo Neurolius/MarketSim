@@ -10,9 +10,14 @@ export function toFormData(data) {
   return formData;
 }
 
-export function errorText(e, fallback = "Не удалось выполнить запрос") {
-  const data = e.response?.data;
+function errorMessages(data) {
+  if (typeof data === "string") return [data];
+  if (!data || typeof data !== "object") return [];
+  return Object.values(data).flatMap(errorMessages);
+}
+
+export function errorText(error, fallback = "Не удалось выполнить запрос") {
+  const data = error.response?.data;
   if (!data || typeof data !== "object") return fallback;
-  if (data.detail) return data.detail;
-  return Object.values(data).flat().join(" ");
+  return errorMessages(data?.detail ?? data).join(" ") || fallback;
 }

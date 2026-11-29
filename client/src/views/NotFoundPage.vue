@@ -13,7 +13,7 @@ import EmptyState from "@/components/EmptyState.vue";
         text="Инструмент или портфель удалён либо ссылка неверна."
         danger
       >
-        <router-link :to="'dashboard'" class="btn btn-secondary"
+        <router-link :to="{ name: 'dashboard' }" class="btn btn-secondary"
           >На дашборд</router-link
         >
       </EmptyState>

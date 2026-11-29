@@ -11,21 +11,9 @@ const props = defineProps({
     type: Object,
     default: null,
   },
-  icon: {
-    type: String,
-    default: "upload",
-  },
-  actionText: {
-    type: String,
-    default: "Выберите файл",
-  },
-  text: {
-    type: String,
-    default: "или перетащите сюда",
-  },
   hint: {
     type: String,
-    default: "PNG, JPG до 5 МБ",
+    default: "Файл изображения",
   },
 });
 
@@ -56,14 +44,14 @@ function onDrop(event) {
       @dragover.prevent
       @drop.prevent="onDrop"
     >
-      <AppIcon v-if="icon" :name="icon" large />
+      <AppIcon name="upload" large />
       <span>
-        <strong>{{ actionText }}</strong>
-        {{ text }}
+        <strong>Выберите файл</strong>
+        или перетащите сюда
       </span>
       <span v-if="hint" class="text-xs">{{ hint }}</span>
       <span v-if="modelValue" class="text-xs">
-        Выбрано изображений: 1 ({{ modelValue.name }})
+        Выбран файл: {{ modelValue.name }}
       </span>
     </label>
     <input
@@ -71,6 +59,7 @@ function onDrop(event) {
       :id="id"
       class="visually-hidden"
       type="file"
+      accept="image/*"
       @change="onChange"
     />
   </div>

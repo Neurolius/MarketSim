@@ -17,7 +17,7 @@ def safe_excel_value(value):
     return value
 
 
-def make_excel(headers, rows):
+def export_response(filename, headers, rows):
     workbook = Workbook(write_only=True)
     sheet = workbook.create_sheet("Данные")
     sheet.append(headers)
@@ -26,11 +26,8 @@ def make_excel(headers, rows):
 
     content = BytesIO()
     workbook.save(content)
-    return content.getvalue()
-
-
-def export_response(filename, headers, rows):
-    content = make_excel(headers, rows)
-    response = HttpResponse(content, content_type=EXCEL_CONTENT_TYPE)
-    response["Content-Disposition"] = f'attachment; filename="{filename}.xlsx"'
-    return response
+    return HttpResponse(
+        content.getvalue(),
+        content_type=EXCEL_CONTENT_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{filename}.xlsx"'},
+    )

@@ -2,7 +2,15 @@ from market import service
 from market.exceptions import TradeException
 from market.exports import export_response
 from market.models import InstrumentType, Instrument, Portfolio, Position, PriceHistory, Trade, Profile
-from market.serializers import InstrumentTypeSerializer, InstrumentSerializer, PortfolioSerializer, PositionSerializer, PriceHistorySerializer, TradeSerializer, TradeUpdateSerializer
+from market.serializers import (
+    InstrumentTypeSerializer,
+    InstrumentSerializer,
+    PortfolioSerializer,
+    PositionSerializer,
+    PriceHistorySerializer,
+    TradeSerializer,
+    TradeUpdateSerializer,
+)
 
 from rest_framework.viewsets import GenericViewSet, mixins
 from rest_framework.decorators import action
@@ -21,9 +29,9 @@ from django.db.models import (
     F, FloatField, Min,
     Max, OuterRef, Q,
     Subquery, Sum,
-    When,
+    When, Window,
 )
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, Lag, NullIf
 from django.utils import timezone
 
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
@@ -201,11 +209,17 @@ class InstrumentTypeViewset(
             type_count=Count("id", distinct=True),
             instrument_count=Count("instrument"),
         )
+        data["largest"] = (
+            InstrumentType.objects.annotate(instruments_count=Count("instrument"))
+            .order_by("-instruments_count", "id")
+            .values("name", "instruments_count")
+            .first()
+        )
         return Response(data)
 
     @action(detail=False, methods=["GET"], url_path="export")
     def export(self, request):
-        types = self.get_queryset().order_by("id").iterator()
+        types = self.get_queryset().iterator()
         rows = (
             (item.id, item.name, item.instruments_count)
             for item in types
@@ -314,7 +328,7 @@ class InstrumentViewset(
 
     @action(detail=False, methods=["GET"], url_path="export")
     def export(self, request):
-        instruments = self.get_queryset().select_related("instrument_type").order_by("id")
+        instruments = self.get_queryset()
         rows = (
             (
                 item.ticker,
@@ -461,9 +475,9 @@ class PortfolioViewset(
             "profit": profit,
             "profitPercent": profit / cost * 100 if cost else 0,
             "freeShare": balance / total_value * 100 if total_value else 0,
-            "positionsCount": positions_data["count"] or 0,
-            "tradeCount": trades_data["count"] or 0,
-            "pendingCount": trades_data["pending_count"] or 0,
+            "positionsCount": positions_data["count"],
+            "tradeCount": trades_data["count"],
+            "pendingCount": trades_data["pending_count"],
         })
 
 class PositionViewset(
@@ -475,27 +489,26 @@ class PositionViewset(
     ).order_by("id")
     serializer_class = PositionSerializer
     pagination_class = StandardPagination
+    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         qs = super().get_queryset()
-        instrument_id = self.request.query_params.get('instrument')
-        portfolio_id = self.request.query_params.get('portfolio')
+        params = self.request.query_params
+        user = self.request.user
         qs = qs.annotate(
             position_value=F("quantity") * F("instrument__current_price"),
             position_profit=F("quantity") * (F("instrument__current_price") - F("average_price")),
         )
-        if portfolio_id:
-            qs = qs.filter(portfolio_id=portfolio_id)
-        if instrument_id:
-            qs = qs.filter(instrument_id=instrument_id)
-        if self.request.user.is_superuser:
-            user_id = self.request.query_params.get("user")
-            if user_id:
-                qs = qs.filter(portfolio__user_id=user_id)
-        else:
-            qs = qs.filter(portfolio__user=self.request.user)
+        if not user.is_superuser:
+            qs = qs.filter(portfolio__user=user)
+        elif params.get("user"):
+            qs = qs.filter(portfolio__user_id=params["user"])
 
-        params = self.request.query_params
+        if params.get("portfolio"):
+            qs = qs.filter(portfolio_id=params["portfolio"])
+        if params.get("instrument"):
+            qs = qs.filter(instrument_id=params["instrument"])
+
         result = params.get("result")
 
         if params.get("ticker"):
@@ -519,9 +532,7 @@ class PositionViewset(
 
     @action(detail=False, methods=["GET"], url_path="export")
     def export(self, request):
-        positions = self.get_queryset().select_related(
-            "instrument__instrument_type"
-        )
+        positions = self.get_queryset()
         rows = (
             (
                 item.instrument.ticker,
@@ -582,7 +593,23 @@ class PriceHistoryViewset(
         if params.get("price_to"):
             qs = qs.filter(price__lte=params["price_to"])
 
-        return qs
+        if self.action not in ("list", "export"):
+            return qs
+
+        previous_price = Window(
+            Lag("price"),
+            partition_by="instrument_id",
+            order_by=["timestamp", "id"],
+        )
+        price_difference = F("price") - F("previous_price")
+        base_price = NullIf("previous_price", Decimal("0"))
+
+        return qs.annotate(
+            previous_price=previous_price,
+            change_percent=Coalesce(
+                price_difference * 100.0 / base_price, 0.0, output_field=FloatField()
+            ),
+        )
 
     @action(detail=False, methods=["GET"], url_path="stats")
     def stats(self, request):
@@ -600,19 +627,9 @@ class PriceHistoryViewset(
 
     @action(detail=False, methods=["GET"], url_path="export")
     def export(self, request):
-        records = (
-            self.get_queryset()
-            .order_by("timestamp", "id")
-            .values_list("timestamp", "price")
-            .iterator()
-        )
-        rows = []
-        older_price = None
-        for timestamp, price in records:
-            change = (price / older_price - 1) * 100 if older_price else 0
-            rows.append((timestamp, price, change))
-            older_price = price
-        rows.reverse()
+        rows = self.get_queryset().values_list(
+            "timestamp", "price", "change_percent"
+        ).iterator()
         return export_response(
             "price_history",
             ["Дата и время", "Цена", "Изменение, %"],
@@ -627,7 +644,7 @@ class TradeViewset(
     mixins.UpdateModelMixin,
     GenericViewSet):
     queryset = (
-        Trade.objects.select_related("instrument__instrument_type")
+        Trade.objects.select_related("portfolio", "instrument__instrument_type")
         .prefetch_related("images")
         .order_by("-created_at", "-id")
     )
@@ -699,9 +716,7 @@ class TradeViewset(
 
     @action(detail=False, methods=["GET"], url_path="export")
     def export(self, request):
-        trades = self.get_queryset().select_related(
-            "portfolio", "instrument"
-        ).order_by("-created_at", "-id")
+        trades = self.get_queryset()
         rows = (
             (
                 item.created_at,
@@ -745,6 +760,7 @@ class TradeViewset(
 
         if trade.execution_type != Trade.ExecutionType.market:
             service.StockMatrketService.check_pending_limit_orders(trade.instrument)
+            trade.refresh_from_db()
             return
 
         try:

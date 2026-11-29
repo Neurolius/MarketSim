@@ -8,11 +8,15 @@ import InstrumentLogo from "@/components/InstrumentLogo.vue";
 import InstrumentFormModal from "@/components/modals/InstrumentFormModal.vue";
 import useProfileStore from "@/stores/profileStore";
 import axios from "axios";
-import { mapInstrument } from "@/utils/InstrumentsMapper";
+import { priceDifference } from "@/utils/instruments";
 import ConfirmDeleteModal from "@/components/modals/ConfirmDeleteModal.vue";
-import { formatCompact } from "@/utils/format";
+import {
+  formatCompact,
+  formatDate,
+  formatPrice,
+  formatSigned,
+} from "@/utils/format";
 import { toFormData, errorText } from "@/utils/apiHelper";
-import { listResults } from "@/utils/lists";
 import PaginationControls from "@/components/PaginationControls.vue";
 
 const profileStore = useProfileStore();
@@ -28,31 +32,16 @@ const stats = ref(null);
 const emptyFilters = () => ({
   search: "",
   type: "",
-  priceFrom: "",
-  priceTo: "",
+  price_from: "",
+  price_to: "",
   change: "",
-  updatedDate: "",
+  updated_date: "",
 });
 const filters = ref(emptyFilters());
 
-function filterParams() {
-  const params = {};
-  if (filters.value.search) params.search = filters.value.search;
-  if (filters.value.type) params.type = filters.value.type;
-  if (filters.value.priceFrom !== "")
-    params.price_from = filters.value.priceFrom;
-  if (filters.value.priceTo !== "") params.price_to = filters.value.priceTo;
-  if (filters.value.change) params.change = filters.value.change;
-  if (filters.value.updatedDate)
-    params.updated_date = filters.value.updatedDate;
-  return params;
-}
-
-const exportParams = computed(filterParams);
-
 async function loadInstruments() {
   const params = {
-    ...filterParams(),
+    ...filters.value,
     page: page.value,
     page_size: pageSize,
   };
@@ -64,12 +53,10 @@ async function loadInstruments() {
     axios.get("/api/instrumenttype/", { params: { page_size: 100 } }),
     axios.get("/api/instrument/stats/", { params }),
   ]);
-  const rawInstruments = listResults(instruments.data);
-  const rawTypes = listResults(types.data);
-  totalCount.value = instruments.data.count ?? rawInstruments.length;
+  instrumentsList.value = instruments.data.results;
+  totalCount.value = instruments.data.count;
+  typesList.value = types.data.results;
   stats.value = statsResponse.data;
-  instrumentsList.value = rawInstruments.map((item) => mapInstrument(item));
-  typesList.value = rawTypes;
 }
 
 onBeforeMount(loadInstruments);
@@ -80,32 +67,12 @@ function resetFilters() {
   filters.value = emptyFilters();
 }
 
-const priceStats = computed(() => {
-  const data = stats.value;
-  if (!data?.count) return null;
-  return {
-    avg: Number(data.average),
-    median: Number(data.median),
-    cheapest: {
-      rawPrice: Number(data.cheapest.current_price),
-      ticker: data.cheapest.ticker,
-    },
-    priciest: {
-      rawPrice: Number(data.priciest.current_price),
-      ticker: data.priciest.ticker,
-    },
-  };
-});
+const priceStats = computed(() => (stats.value?.count ? stats.value : null));
 
 const upCount = computed(() => stats.value?.rising_count ?? 0);
 const downCount = computed(() => stats.value?.falling_count ?? 0);
 
-const countByType = computed(() =>
-  (stats.value?.by_type ?? []).map((type) => ({
-    name: type.instrument_type__name,
-    count: type.count,
-  })),
-);
+const countByType = computed(() => stats.value?.by_type ?? []);
 
 watch(
   filters,
@@ -155,7 +122,8 @@ async function deleteInstrument() {
   try {
     await axios.delete(`/api/instrument/${deletingInstrument.value.id}/`);
     deletingInstrument.value = null;
-    await loadInstruments();
+    if (page.value > 1 && instrumentsList.value.length === 1) page.value -= 1;
+    else await loadInstruments();
   } catch (e) {
     alert(errorText(e));
   }
@@ -188,7 +156,7 @@ async function deleteInstrument() {
       />
       <StatCard
         label="Средняя цена"
-        :value="priceStats ? `${formatCompact(priceStats.avg)} ₽` : '-'"
+        :value="priceStats ? `${formatCompact(priceStats.average)} ₽` : '-'"
         :hint="
           priceStats ? `медиана ${formatCompact(priceStats.median)} ₽` : ''
         "
@@ -197,7 +165,7 @@ async function deleteInstrument() {
         label="Мин / макс цена"
         :value="
           priceStats
-            ? `${formatCompact(priceStats.cheapest.rawPrice)} / ${formatCompact(priceStats.priciest.rawPrice)} ₽`
+            ? `${formatCompact(priceStats.cheapest.current_price)} / ${formatCompact(priceStats.priciest.current_price)} ₽`
             : '—'
         "
         :hint="
@@ -213,7 +181,11 @@ async function deleteInstrument() {
       <StatCard
         label="По типам"
         :value="countByType.map((t) => t.count).join(' · ')"
-        :hint="countByType.map((t) => t.name.toLowerCase()).join(' · ')"
+        :hint="
+          countByType
+            .map((t) => t.instrument_type__name.toLowerCase())
+            .join(' · ')
+        "
       />
     </section>
 
@@ -231,7 +203,7 @@ async function deleteInstrument() {
           >
             Сбросить фильтры
           </button>
-          <ExportButtons url="/api/instrument/export/" :params="exportParams" />
+          <ExportButtons url="/api/instrument/export/" :params="filters" />
         </div>
       </div>
       <div class="table-wrap">
@@ -282,13 +254,13 @@ async function deleteInstrument() {
                     class="filter-input"
                     type="number"
                     placeholder="от"
-                    v-model.number="filters.priceFrom"
+                    v-model.number="filters.price_from"
                   />
                   <input
                     class="filter-input"
                     type="number"
                     placeholder="до"
-                    v-model.number="filters.priceTo"
+                    v-model.number="filters.price_to"
                   />
                 </div>
               </th>
@@ -302,7 +274,7 @@ async function deleteInstrument() {
               <th></th>
               <th>
                 <input
-                  v-model="filters.updatedDate"
+                  v-model="filters.updated_date"
                   class="filter-input"
                   type="date"
                 />
@@ -336,24 +308,34 @@ async function deleteInstrument() {
                 </div>
               </td>
               <td>
-                <span class="badge badge-type">{{ instrument.typeName }}</span>
+                <span class="badge badge-type">{{
+                  instrument.instrument_type_name
+                }}</span>
               </td>
-              <td class="col-num num">{{ instrument.price }} ₽</td>
+              <td class="col-num num">
+                {{ formatPrice(instrument.current_price) }} ₽
+              </td>
               <td class="col-num">
                 <span
                   class="price-change price-change-pill"
-                  :class="instrument.isUp ? 'is-up' : 'is-down'"
+                  :class="
+                    priceDifference(instrument) >= 0 ? 'is-up' : 'is-down'
+                  "
                 >
-                  {{ instrument.change }}
+                  {{ formatSigned(instrument.change_percent) }}%
                 </span>
               </td>
               <td
                 class="col-num num"
-                :class="instrument.isUp ? 'text-up' : 'text-down'"
+                :class="
+                  priceDifference(instrument) >= 0 ? 'text-up' : 'text-down'
+                "
               >
-                {{ instrument.diff }}
+                {{ formatSigned(priceDifference(instrument)) }}
               </td>
-              <td class="text-muted text-sm num">{{ instrument.updated }}</td>
+              <td class="text-muted text-sm num">
+                {{ formatDate(instrument.price_updated_at) }}
+              </td>
               <td class="col-actions">
                 <div class="inline-row table-action-buttons">
                   <router-link
