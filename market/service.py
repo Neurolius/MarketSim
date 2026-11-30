@@ -70,11 +70,3 @@ class StockMatrketService:
                 except TradeException:
                     trade.status = Trade.Status.cancelled
                     trade.save()
-
-    @classmethod
-    def get_portfolio_total_value(cls, portfolio):
-        total_value = portfolio.balance
-        positions = Position.objects.filter(portfolio=portfolio)
-        for position in positions:
-            total_value += position.instrument.current_price * position.quantity
-        return total_value

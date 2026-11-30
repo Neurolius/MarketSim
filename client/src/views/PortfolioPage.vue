@@ -108,20 +108,22 @@ async function loadTrades() {
 
 async function loadPortfolio() {
   const id = route.params.id;
-  const [portfolioRes, typesRes, statsRes] = await Promise.all([
+  const [portfolioRes, statsRes] = await Promise.all([
     axios.get(`/api/portfolio/${id}/`),
-    axios.get("/api/instrumenttype/", { params: { page_size: 100 } }),
     axios.get("/api/portfolio/stats/", { params: { portfolio: id } }),
   ]);
   portfolio.value = portfolioRes.data;
-  typesList.value = typesRes.data.results;
   portfolioStats.value = statsRes.data;
   await Promise.all([loadPositions(), loadTrades()]);
 }
 
 onBeforeMount(async () => {
   try {
-    await loadPortfolio();
+    const [typesRes] = await Promise.all([
+      axios.get("/api/instrumenttype/", { params: { page_size: 100 } }),
+      loadPortfolio(),
+    ]);
+    typesList.value = typesRes.data.results;
   } catch (error) {
     if (error.response?.status === 404) {
       await router.replace("/404");
@@ -380,9 +382,7 @@ watch(tradePage, loadTrades);
               <th class="col-num">Ср. цена</th>
               <th class="col-num">Текущая цена</th>
               <th class="col-num">Стоимость</th>
-              <th class="col-num">
-                <span class="th-sort is-sorted">П/У ▼</span>
-              </th>
+              <th class="col-num">П/У ▼</th>
               <th class="col-actions"></th>
             </tr>
             <tr class="filter-row">

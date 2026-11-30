@@ -41,7 +41,6 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
 from market.otp import OTPRequired, OTP_VALIDITY_SECONDS, get_otp_expiration
 
-from statistics import median
 from decimal import Decimal
 
 class StandardPagination(PageNumberPagination):
@@ -304,12 +303,10 @@ class InstrumentViewset(
             rising_count=Count("id", filter=Q(change_percent__gt=0)),
             falling_count=Count("id", filter=Q(change_percent__lt=0)),
         )
-        prices = list(qs.order_by().values_list("current_price", flat=True))
 
         cheapest = qs.order_by("current_price").values("ticker", "current_price").first()
         priciest = qs.order_by("-current_price").values("ticker", "current_price").first()
         aggregate.update({
-            "median": median(prices) if prices else 0,
             "cheapest": cheapest,
             "priciest": priciest,
             "by_type": list(

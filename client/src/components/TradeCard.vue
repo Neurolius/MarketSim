@@ -14,10 +14,6 @@ const props = defineProps({
     type: Object,
     required: true,
   },
-  portfolio: {
-    type: Object,
-    default: null,
-  },
 });
 
 const unitPrice = computed(
@@ -69,7 +65,7 @@ const total = computed(
       </div>
     </div>
     <div class="trade-card-foot">
-      {{ portfolio?.name }} · {{ executionTypeLabels[trade.execution_type] }}
+      {{ trade.portfolio_name }} · {{ executionTypeLabels[trade.execution_type] }}
     </div>
     <TradeImageGallery
       :images="trade.images"

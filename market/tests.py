@@ -121,7 +121,7 @@ class InstrumentViewsetTestCase(TestCase):
 
         assert stats.status_code == 200
         assert stats.json()['count'] == 3
-        assert float(stats.json()['median']) == 20
+        assert round(float(stats.json()['average']), 2) == 16.67
         assert leaders.status_code == 200
         assert len(leaders.json()) == 3
 

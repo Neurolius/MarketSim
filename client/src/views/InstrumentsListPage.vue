@@ -46,20 +46,24 @@ async function loadInstruments() {
     page_size: pageSize,
   };
 
-  const [instruments, types, statsResponse] = await Promise.all([
+  const [instruments, statsResponse] = await Promise.all([
     axios.get("/api/instrument/", {
       params,
     }),
-    axios.get("/api/instrumenttype/", { params: { page_size: 100 } }),
     axios.get("/api/instrument/stats/", { params }),
   ]);
   instrumentsList.value = instruments.data.results;
   totalCount.value = instruments.data.count;
-  typesList.value = types.data.results;
   stats.value = statsResponse.data;
 }
 
-onBeforeMount(loadInstruments);
+onBeforeMount(async () => {
+  const [types] = await Promise.all([
+    axios.get("/api/instrumenttype/", { params: { page_size: 100 } }),
+    loadInstruments(),
+  ]);
+  typesList.value = types.data.results;
+});
 
 watch(page, loadInstruments);
 
@@ -157,9 +161,6 @@ async function deleteInstrument() {
       <StatCard
         label="Средняя цена"
         :value="priceStats ? `${formatCompact(priceStats.average)} ₽` : '-'"
-        :hint="
-          priceStats ? `медиана ${formatCompact(priceStats.median)} ₽` : ''
-        "
       />
       <StatCard
         label="Мин / макс цена"
@@ -210,10 +211,10 @@ async function deleteInstrument() {
         <table class="data-table">
           <thead>
             <tr>
-              <th><span class="th-sort is-sorted">Инструмент ▲</span></th>
+              <th>Инструмент</th>
               <th>Тип</th>
-              <th class="col-num"><span class="th-sort">Цена</span></th>
-              <th class="col-num"><span class="th-sort">Изм. 24ч</span></th>
+              <th class="col-num">Цена</th>
+              <th class="col-num">Изм. 24ч</th>
               <th class="col-num">Изм. ₽</th>
               <th>Обновлено</th>
               <th class="col-actions">Действия</th>

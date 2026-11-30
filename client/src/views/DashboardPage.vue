@@ -124,7 +124,6 @@ watch(leadersPeriod, fetchLeaders);
             v-for="trade in tradeList"
             :key="trade.id"
             :trade="trade"
-            :portfolio="{ name: trade.portfolio_name }"
           />
         </div>
         <EmptyState

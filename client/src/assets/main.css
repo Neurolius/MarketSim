@@ -556,15 +556,6 @@ select {
   color: var(--color-text-muted);
   white-space: nowrap;
 }
-.data-table .th-sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-}
-.data-table .th-sort.is-sorted {
-  color: var(--color-text);
-}
 .data-table .filter-row th {
   background: var(--color-surface);
   padding: var(--space-2);
