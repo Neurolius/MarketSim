@@ -4,7 +4,6 @@ from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
-from django.db import transaction
 from django.utils import timezone
 from faker import Faker
 
@@ -16,7 +15,6 @@ def random_price():
     return Decimal(random.randint(1000, 1000000)) / 100
 
 class Command(BaseCommand):
-    @transaction.atomic  
     def handle(self, *args, **options):
         fake = Faker("ru_RU")
         now = timezone.now()
@@ -46,7 +44,7 @@ class Command(BaseCommand):
 
         for _ in range(100):
             user = User.objects.create_user(
-                username=f"{fake.unique.user_name()}",
+                username=fake.unique.user_name(),
                 email=fake.unique.email(),
                 first_name=fake.first_name(),
                 last_name=fake.last_name(),
