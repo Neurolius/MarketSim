@@ -9,15 +9,3 @@ export function toFormData(data) {
   }
   return formData;
 }
-
-function errorMessages(data) {
-  if (typeof data === "string") return [data];
-  if (!data || typeof data !== "object") return [];
-  return Object.values(data).flatMap(errorMessages);
-}
-
-export function errorText(error) {
-  const data = error.response?.data;
-  if (!data || typeof data !== "object") return "";
-  return errorMessages(data.detail ?? data).join(" ");
-}

@@ -3,7 +3,6 @@ import { ref } from "vue";
 import { useRouter } from "vue-router";
 import useProfileStore from "@/stores/profileStore";
 import AppIcon from "@/components/AppIcon.vue";
-import { errorText } from "@/utils/apiHelper";
 
 const router = useRouter();
 const profileStore = useProfileStore();
@@ -24,7 +23,7 @@ async function handleRegister() {
     await profileStore.register(username.value, password.value, email.value);
     router.push({ name: "dashboard" });
   } catch (error) {
-    errorMessage.value = errorText(error);
+    errorMessage.value = error.response?.data?.detail ?? "";
   }
 }
 </script>

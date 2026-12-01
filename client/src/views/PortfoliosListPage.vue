@@ -1,6 +1,5 @@
 <script setup>
 import { onBeforeMount, ref, watch } from "vue";
-import { toast } from "vue3-toastify";
 import HeaderNavbar from "@/components/HeaderNavbar.vue";
 import AppIcon from "@/components/AppIcon.vue";
 import StatCard from "@/components/StatCard.vue";
@@ -19,7 +18,7 @@ import {
   formatCompact,
   formatCompactSigned,
 } from "@/utils/format";
-import { toFormData, errorText } from "@/utils/apiHelper";
+import { toFormData } from "@/utils/apiHelper";
 import PaginationControls from "@/components/PaginationControls.vue";
 
 const profileStore = useProfileStore();
@@ -90,37 +89,25 @@ function resetFilters() {
   filters.value = emptyFilters();
 }
 
-const formError = ref("");
-
 function openForm(portfolio) {
-  formError.value = "";
   formPortfolio.value = portfolio;
 }
 
 async function savePortfolio(data) {
-  formError.value = "";
-  try {
-    const body = toFormData(data);
-    const id = formPortfolio.value.id;
-    if (id) await axios.patch(`/api/portfolio/${id}/`, body);
-    else await axios.post("/api/portfolio/", body);
-    formPortfolio.value = null;
-    if (!id && page.value !== 1) page.value = 1;
-    else await loadPortfolios();
-  } catch (e) {
-    formError.value = errorText(e);
-  }
+  const body = toFormData(data);
+  const id = formPortfolio.value.id;
+  if (id) await axios.patch(`/api/portfolio/${id}/`, body);
+  else await axios.post("/api/portfolio/", body);
+  formPortfolio.value = null;
+  if (!id && page.value !== 1) page.value = 1;
+  else await loadPortfolios();
 }
 
 async function confirmDelete() {
-  try {
-    await axios.delete(`/api/portfolio/${deletePortfolio.value.id}/`);
-    deletePortfolio.value = null;
-    if (page.value !== 1) page.value = 1;
-    else await loadPortfolios();
-  } catch (e) {
-    toast.error(errorText(e) || "Не удалось удалить портфель.");
-  }
+  await axios.delete(`/api/portfolio/${deletePortfolio.value.id}/`);
+  deletePortfolio.value = null;
+  if (page.value !== 1) page.value = 1;
+  else await loadPortfolios();
 }
 </script>
 
@@ -286,7 +273,6 @@ async function confirmDelete() {
   <PortfolioFormModal
     v-if="formPortfolio"
     :portfolio="formPortfolio.id ? formPortfolio : null"
-    :error="formError"
     @close="formPortfolio = null"
     @submit="savePortfolio"
   />

@@ -18,7 +18,7 @@ import {
   formatSigned,
   formatDate,
 } from "@/utils/format";
-import { toFormData, errorText } from "@/utils/apiHelper";
+import { toFormData } from "@/utils/apiHelper";
 import { positionProfitPercent } from "@/utils/positions";
 import PaginationControls from "@/components/PaginationControls.vue";
 
@@ -114,8 +114,6 @@ const chartStats = computed(() => {
 });
 
 const buyForm = ref(null);
-const buyError = ref("");
-const sellError = ref("");
 
 async function reloadPortfolios() {
   const { data } = await axios.get("/api/portfolio/", {
@@ -141,34 +139,23 @@ async function createTrade(data) {
 }
 
 async function onBuy(data) {
-  buyError.value = "";
-  try {
-    await createTrade({ ...data, order_type: "buy" });
-    buyForm.value?.reset();
-    await reloadPortfolios();
-  } catch (e) {
-    buyError.value = errorText(e);
-  }
+  await createTrade({ ...data, order_type: "buy" });
+  buyForm.value?.reset();
+  await reloadPortfolios();
 }
 
 function openSell(position) {
-  sellError.value = "";
   sellPosition.value = position;
 }
 
 async function onSell(data) {
-  sellError.value = "";
-  try {
-    await createTrade({
-      ...data,
-      portfolio: sellPosition.value.portfolio,
-      order_type: "sell",
-    });
-    sellPosition.value = null;
-    await reloadPortfolios();
-  } catch (e) {
-    sellError.value = errorText(e);
-  }
+  await createTrade({
+    ...data,
+    portfolio: sellPosition.value.portfolio,
+    order_type: "sell",
+  });
+  sellPosition.value = null;
+  await reloadPortfolios();
 }
 watch(
   historyFilters,
@@ -274,7 +261,6 @@ watch(positionPage, loadPositions);
         ref="buyForm"
         :instrument="instrument"
         :portfolios="portfolioList"
-        :error="buyError"
         @submit="onBuy"
       />
     </div>
@@ -453,7 +439,6 @@ watch(positionPage, loadPositions);
     v-if="sellPosition"
     :position="sellPosition"
     :portfolio-name="sellPosition.portfolio_name"
-    :error="sellError"
     @close="sellPosition = null"
     @submit="onSell"
   />

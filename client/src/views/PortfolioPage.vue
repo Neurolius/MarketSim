@@ -22,7 +22,7 @@ import {
   formatCompact,
   formatCompactSigned,
 } from "@/utils/format";
-import { toFormData, errorText } from "@/utils/apiHelper";
+import { toFormData } from "@/utils/apiHelper";
 import { positionProfitPercent } from "@/utils/positions";
 import {
   orderTypeLabels,
@@ -130,84 +130,57 @@ onBeforeMount(async () => {
   }
 });
 
-const formError = ref("");
-
 function openEdit() {
-  formError.value = "";
   isEditOpen.value = true;
 }
 
 async function savePortfolio(data) {
-  formError.value = "";
-  try {
-    await axios.patch(
-      `/api/portfolio/${portfolio.value.id}/`,
-      toFormData(data),
-    );
-    isEditOpen.value = false;
-    await loadPortfolio();
-  } catch (e) {
-    formError.value = errorText(e);
-  }
+  await axios.patch(
+    `/api/portfolio/${portfolio.value.id}/`,
+    toFormData(data),
+  );
+  isEditOpen.value = false;
+  await loadPortfolio();
 }
 
 async function deletePortfolio() {
-  try {
-    await axios.delete(`/api/portfolio/${portfolio.value.id}/`);
-    router.push({ name: "portfolios" });
-  } catch (e) {
-    toast.error(errorText(e) || "Не удалось удалить портфель.");
-  }
+  await axios.delete(`/api/portfolio/${portfolio.value.id}/`);
+  router.push({ name: "portfolios" });
 }
 
-const sellError = ref("");
-
 function openSell(position) {
-  sellError.value = "";
   sellPosition.value = position;
 }
 
 async function onSell(data) {
-  sellError.value = "";
-  try {
-    const { data: trade } = await axios.post(
-      "/api/trade/",
-      toFormData({
-        ...data,
-        portfolio: portfolio.value.id,
-        instrument: sellPosition.value.instrument,
-        order_type: "sell",
-      }),
-    );
-    if (trade.status === "cancelled") {
-      toast.error("Заявка отменена.");
-    } else {
-      toast.success("Заявка на продажу оформлена.");
-    }
-    sellPosition.value = null;
-    await loadPortfolio();
-  } catch (e) {
-    sellError.value = errorText(e);
+  const { data: trade } = await axios.post(
+    "/api/trade/",
+    toFormData({
+      ...data,
+      portfolio: portfolio.value.id,
+      instrument: sellPosition.value.instrument,
+      order_type: "sell",
+    }),
+  );
+  if (trade.status === "cancelled") {
+    toast.error("Заявка отменена.");
+  } else {
+    toast.success("Заявка на продажу оформлена.");
   }
+  sellPosition.value = null;
+  await loadPortfolio();
 }
 
-const tradeError = ref("");
 const cancellingTrade = ref(null);
 
 function openTradeEdit(trade) {
-  tradeError.value = "";
   editTrade.value = trade;
 }
 
 async function saveTrade(data) {
-  tradeError.value = "";
-  try {
-    await axios.patch(`/api/trade/${editTrade.value.id}/`, toFormData(data));
-    editTrade.value = null;
-    await loadPortfolio();
-  } catch (e) {
-    tradeError.value = errorText(e);
-  }
+  await axios.patch(`/api/trade/${editTrade.value.id}/`, toFormData(data));
+  editTrade.value = null;
+  await loadPortfolio();
 }
 
 function askCancelTrade(trade) {
@@ -216,14 +189,9 @@ function askCancelTrade(trade) {
 }
 
 async function cancelTrade() {
-  try {
-    await axios.post(`/api/trade/${cancellingTrade.value.id}/cancel/`);
-    await loadPortfolio();
-  } catch (e) {
-    toast.error(errorText(e) || "Не удалось отменить заявку.");
-  } finally {
-    cancellingTrade.value = null;
-  }
+  await axios.post(`/api/trade/${cancellingTrade.value.id}/cancel/`);
+  cancellingTrade.value = null;
+  await loadPortfolio();
 }
 
 watch(
@@ -674,7 +642,6 @@ watch(tradePage, loadTrades);
   <PortfolioFormModal
     v-if="isEditOpen"
     :portfolio="portfolio"
-    :error="formError"
     @close="isEditOpen = false"
     @submit="savePortfolio"
   />
@@ -696,14 +663,12 @@ watch(tradePage, loadTrades);
     v-if="sellPosition"
     :position="sellPosition"
     :portfolio-name="portfolio.name"
-    :error="sellError"
     @close="sellPosition = null"
     @submit="onSell"
   />
   <TradeEditModal
     v-if="editTrade"
     :trade="editTrade"
-    :error="tradeError"
     @close="editTrade = null"
     @submit="saveTrade"
     @cancel-trade="askCancelTrade(editTrade)"

@@ -1,11 +1,9 @@
 <script setup>
 import { computed, ref } from "vue";
-import AppIcon from "@/components/AppIcon.vue";
 import BaseModal from "@/components/BaseModal.vue";
 
 const props = defineProps({
   instrumentType: { type: Object, default: null },
-  error: { type: String, default: "" },
 });
 const emit = defineEmits(["close", "submit"]);
 
@@ -35,11 +33,6 @@ function submit() {
         placeholder="Например, «Облигация»"
         v-model="name"
       />
-    </div>
-
-    <div v-if="error" class="alert alert-error">
-      <AppIcon name="alert" />
-      <span>{{ error }}</span>
     </div>
 
     <template #footer>

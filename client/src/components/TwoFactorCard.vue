@@ -3,7 +3,6 @@ import { computed, onBeforeMount, ref } from "vue";
 import axios from "axios";
 import QrcodeVue from "qrcode.vue";
 import AppIcon from "@/components/AppIcon.vue";
-import { errorText } from "@/utils/apiHelper";
 
 const secret = ref("");
 const otpUrl = ref("");
@@ -25,7 +24,6 @@ async function loadStatus() {
 }
 
 async function refreshKey() {
-  error.value = "";
   const { data } = await axios.post("/api/profile/refresh-totp/");
   secret.value = data.secret;
   otpUrl.value = data.url;
@@ -46,7 +44,7 @@ async function verifyCode() {
     otpUrl.value = "";
     code.value = "";
   } catch (requestError) {
-    error.value = errorText(requestError);
+    error.value = requestError.response?.data?.detail ?? "";
   }
 }
 
@@ -127,11 +125,7 @@ onBeforeMount(loadStatus);
           >
             Подтвердить код
           </button>
-          <button
-            class="btn btn-secondary"
-            type="button"
-            @click="refreshKey"
-          >
+          <button class="btn btn-secondary" type="button" @click="refreshKey">
             Сгенерировать новый ключ
           </button>
         </div>

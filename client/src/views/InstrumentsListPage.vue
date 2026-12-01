@@ -1,6 +1,5 @@
 <script setup>
 import { ref, onBeforeMount, computed, watch } from "vue";
-import { toast } from "vue3-toastify";
 import HeaderNavbar from "@/components/HeaderNavbar.vue";
 import AppIcon from "@/components/AppIcon.vue";
 import StatCard from "@/components/StatCard.vue";
@@ -17,7 +16,7 @@ import {
   formatPrice,
   formatSigned,
 } from "@/utils/format";
-import { toFormData, errorText } from "@/utils/apiHelper";
+import { toFormData } from "@/utils/apiHelper";
 import PaginationControls from "@/components/PaginationControls.vue";
 
 const profileStore = useProfileStore();
@@ -85,38 +84,27 @@ watch(
 );
 const formInstrument = ref(null);
 const deletingInstrument = ref(null);
-const formError = ref("");
 
 function openForm(instrument) {
-  formError.value = "";
   formInstrument.value = instrument;
 }
 
 async function saveInstrument(data) {
-  formError.value = "";
-  try {
-    const body = toFormData(data);
-    if (formInstrument.value.id) {
-      await axios.patch(`/api/instrument/${formInstrument.value.id}/`, body);
-    } else {
-      await axios.post("/api/instrument/", body);
-    }
-    formInstrument.value = null;
-    await loadInstruments();
-  } catch (e) {
-    formError.value = errorText(e);
+  const body = toFormData(data);
+  if (formInstrument.value.id) {
+    await axios.patch(`/api/instrument/${formInstrument.value.id}/`, body);
+  } else {
+    await axios.post("/api/instrument/", body);
   }
+  formInstrument.value = null;
+  await loadInstruments();
 }
 
 async function deleteInstrument() {
-  try {
-    await axios.delete(`/api/instrument/${deletingInstrument.value.id}/`);
-    deletingInstrument.value = null;
-    if (page.value !== 1) page.value = 1;
-    else await loadInstruments();
-  } catch (e) {
-    toast.error(errorText(e) || "Не удалось удалить инструмент.");
-  }
+  await axios.delete(`/api/instrument/${deletingInstrument.value.id}/`);
+  deletingInstrument.value = null;
+  if (page.value !== 1) page.value = 1;
+  else await loadInstruments();
 }
 </script>
 
@@ -373,7 +361,6 @@ async function deleteInstrument() {
     v-if="formInstrument"
     :instrument="formInstrument"
     :instrument-types="typesList"
-    :error="formError"
     @close="formInstrument = null"
     @submit="saveInstrument"
   />

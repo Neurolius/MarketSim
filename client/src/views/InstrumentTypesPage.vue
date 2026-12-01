@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onBeforeMount, ref, watch } from "vue";
 import axios from "axios";
-import { errorText } from "@/utils/apiHelper";
 import HeaderNavbar from "@/components/HeaderNavbar.vue";
 import AppIcon from "@/components/AppIcon.vue";
 import StatCard from "@/components/StatCard.vue";
@@ -12,7 +11,6 @@ import PaginationControls from "@/components/PaginationControls.vue";
 
 const formType = ref(null);
 const deleteType = ref(null);
-const errorMessage = ref("");
 const typesList = ref([]);
 const page = ref(1);
 const pageSize = 20;
@@ -62,40 +60,26 @@ watch(
   { deep: true },
 );
 
-const formError = ref("");
-
 function openForm(type) {
-  formError.value = "";
   formType.value = type;
 }
 
 async function saveType(data) {
-  formError.value = "";
-  try {
-    const id = formType.value.id;
-    if (id) await axios.patch(`/api/instrumenttype/${id}/`, data);
-    else await axios.post("/api/instrumenttype/", data);
-    formType.value = null;
-    if (!id && page.value !== 1) page.value = 1;
-    else await loadTypes();
-    await loadTypeStats();
-  } catch (e) {
-    formError.value = errorText(e);
-  }
+  const id = formType.value.id;
+  if (id) await axios.patch(`/api/instrumenttype/${id}/`, data);
+  else await axios.post("/api/instrumenttype/", data);
+  formType.value = null;
+  if (!id && page.value !== 1) page.value = 1;
+  else await loadTypes();
+  await loadTypeStats();
 }
 
 async function confirmDelete() {
-  errorMessage.value = "";
-  try {
-    await axios.delete(`/api/instrumenttype/${deleteType.value.id}/`);
-    if (page.value !== 1) page.value = 1;
-    else await loadTypes();
-    await loadTypeStats();
-  } catch (e) {
-    errorMessage.value = errorText(e);
-  } finally {
-    deleteType.value = null;
-  }
+  await axios.delete(`/api/instrumenttype/${deleteType.value.id}/`);
+  deleteType.value = null;
+  if (page.value !== 1) page.value = 1;
+  else await loadTypes();
+  await loadTypeStats();
 }
 </script>
 
@@ -135,11 +119,6 @@ async function confirmDelete() {
         "
       />
     </section>
-
-    <div v-if="errorMessage" class="alert alert-error">
-      <AppIcon name="alert" />
-      <span>{{ errorMessage }}</span>
-    </div>
 
     <section class="card">
       <div class="table-toolbar">
@@ -247,7 +226,6 @@ async function confirmDelete() {
   <InstrumentTypeFormModal
     v-if="formType"
     :instrument-type="formType.id ? formType : null"
-    :error="formError"
     @close="formType = null"
     @submit="saveType"
   />

@@ -2,7 +2,6 @@
 import { computed, ref } from "vue";
 import BaseModal from "@/components/BaseModal.vue";
 import InstrumentLogo from "@/components/InstrumentLogo.vue";
-import AppIcon from "@/components/AppIcon.vue";
 import MultiImageUpload from "@/components/MultiImageUpload.vue";
 import { formatPrice, formatQuantity, formatSigned } from "@/utils/format";
 
@@ -12,10 +11,6 @@ const props = defineProps({
     required: true,
   },
   portfolioName: {
-    type: String,
-    default: "",
-  },
-  error: {
     type: String,
     default: "",
   },
@@ -153,11 +148,6 @@ function submit() {
           >{{ formatSigned(result) }} ₽</span
         >
       </div>
-    </div>
-
-    <div v-if="error" class="alert alert-error">
-      <AppIcon name="alert" />
-      <span>{{ error }}</span>
     </div>
 
     <template #footer>

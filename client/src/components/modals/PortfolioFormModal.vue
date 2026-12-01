@@ -1,12 +1,10 @@
 <script setup>
 import { computed, ref } from "vue";
-import AppIcon from "@/components/AppIcon.vue";
 import BaseModal from "@/components/BaseModal.vue";
 import ImageUpload from "@/components/ImageUpload.vue";
 
 const props = defineProps({
   portfolio: { type: Object, default: null },
-  error: { type: String, default: "" },
 });
 const emit = defineEmits(["close", "submit"]);
 
@@ -66,11 +64,6 @@ function submit() {
     <div class="form-field">
       <span class="form-label">Обложка</span>
       <ImageUpload id="portfolio-cover" v-model="coverFile" />
-    </div>
-
-    <div v-if="error" class="alert alert-error">
-      <AppIcon name="alert" />
-      <span>{{ error }}</span>
     </div>
 
     <template #footer>

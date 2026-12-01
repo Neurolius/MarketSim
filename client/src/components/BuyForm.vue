@@ -13,10 +13,6 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
-  error: {
-    type: String,
-    default: "",
-  },
 });
 
 const emit = defineEmits(["submit"]);
@@ -171,9 +167,9 @@ defineExpose({
         </div>
       </div>
 
-      <div v-if="error || notEnough" class="alert alert-error">
+      <div v-if="notEnough" class="alert alert-error">
         <AppIcon name="alert" />
-        <span>{{ error || "Недостаточно средств в портфеле" }}</span>
+        <span>Недостаточно средств в портфеле</span>
       </div>
 
       <button
