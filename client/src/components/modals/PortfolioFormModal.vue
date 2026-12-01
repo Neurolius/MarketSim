@@ -7,7 +7,6 @@ import ImageUpload from "@/components/ImageUpload.vue";
 const props = defineProps({
   portfolio: { type: Object, default: null },
   error: { type: String, default: "" },
-  loading: { type: Boolean, default: false },
 });
 const emit = defineEmits(["close", "submit"]);
 
@@ -20,8 +19,7 @@ const coverFile = ref(null);
 const canSubmit = computed(
   () =>
     name.value.trim() &&
-    (isEditing || (balance.value !== "" && balance.value >= 0)) &&
-    !props.loading,
+    (isEditing || (balance.value !== "" && balance.value >= 0)),
 );
 
 function submit() {

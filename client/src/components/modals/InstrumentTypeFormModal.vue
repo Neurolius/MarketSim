@@ -6,12 +6,11 @@ import BaseModal from "@/components/BaseModal.vue";
 const props = defineProps({
   instrumentType: { type: Object, default: null },
   error: { type: String, default: "" },
-  loading: { type: Boolean, default: false },
 });
 const emit = defineEmits(["close", "submit"]);
 
 const name = ref(props.instrumentType?.name ?? "");
-const canSubmit = computed(() => name.value.trim() && !props.loading);
+const canSubmit = computed(() => name.value.trim());
 
 function submit() {
   if (!canSubmit.value) return;

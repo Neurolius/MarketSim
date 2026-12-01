@@ -1,7 +1,7 @@
 <script setup>
 import { onBeforeMount, ref, watch } from "vue";
+import { toast } from "vue3-toastify";
 import HeaderNavbar from "@/components/HeaderNavbar.vue";
-import EmptyState from "@/components/EmptyState.vue";
 import AppIcon from "@/components/AppIcon.vue";
 import StatCard from "@/components/StatCard.vue";
 import ExportButtons from "@/components/ExportButtons.vue";
@@ -40,7 +40,6 @@ const route = useRoute();
 const router = useRouter();
 
 const portfolio = ref(null);
-const loadError = ref("");
 const positionList = ref([]);
 const tradeList = ref([]);
 const typesList = ref([]);
@@ -119,22 +118,19 @@ async function loadPortfolio() {
 
 onBeforeMount(async () => {
   try {
-    const [typesRes] = await Promise.all([
-      axios.get("/api/instrumenttype/", { params: { page_size: 100 } }),
-      loadPortfolio(),
-    ]);
-    typesList.value = typesRes.data.results;
+    const { data } = await axios.get("/api/instrumenttype/", {
+      params: { page_size: 100 },
+    });
+    typesList.value = data.results;
+    await loadPortfolio();
   } catch (error) {
     if (error.response?.status === 404) {
       await router.replace("/404");
-      return;
     }
-    loadError.value = "Попробуйте обновить страницу.";
   }
 });
 
 const formError = ref("");
-const isSaving = ref(false);
 
 function openEdit() {
   formError.value = "";
@@ -143,7 +139,6 @@ function openEdit() {
 
 async function savePortfolio(data) {
   formError.value = "";
-  isSaving.value = true;
   try {
     await axios.patch(
       `/api/portfolio/${portfolio.value.id}/`,
@@ -153,8 +148,6 @@ async function savePortfolio(data) {
     await loadPortfolio();
   } catch (e) {
     formError.value = errorText(e);
-  } finally {
-    isSaving.value = false;
   }
 }
 
@@ -163,12 +156,11 @@ async function deletePortfolio() {
     await axios.delete(`/api/portfolio/${portfolio.value.id}/`);
     router.push({ name: "portfolios" });
   } catch (e) {
-    alert(errorText(e));
+    toast.error(errorText(e) || "Не удалось удалить портфель.");
   }
 }
 
 const sellError = ref("");
-const submittedTrade = ref(null);
 
 function openSell(position) {
   sellError.value = "";
@@ -177,10 +169,8 @@ function openSell(position) {
 
 async function onSell(data) {
   sellError.value = "";
-  submittedTrade.value = null;
-  isSaving.value = true;
   try {
-    const response = await axios.post(
+    const { data: trade } = await axios.post(
       "/api/trade/",
       toFormData({
         ...data,
@@ -189,13 +179,15 @@ async function onSell(data) {
         order_type: "sell",
       }),
     );
-    submittedTrade.value = response.data;
+    if (trade.status === "cancelled") {
+      toast.error("Заявка отменена.");
+    } else {
+      toast.success("Заявка на продажу оформлена.");
+    }
     sellPosition.value = null;
     await loadPortfolio();
   } catch (e) {
     sellError.value = errorText(e);
-  } finally {
-    isSaving.value = false;
   }
 }
 
@@ -209,15 +201,12 @@ function openTradeEdit(trade) {
 
 async function saveTrade(data) {
   tradeError.value = "";
-  isSaving.value = true;
   try {
     await axios.patch(`/api/trade/${editTrade.value.id}/`, toFormData(data));
     editTrade.value = null;
     await loadPortfolio();
   } catch (e) {
     tradeError.value = errorText(e);
-  } finally {
-    isSaving.value = false;
   }
 }
 
@@ -231,7 +220,7 @@ async function cancelTrade() {
     await axios.post(`/api/trade/${cancellingTrade.value.id}/cancel/`);
     await loadPortfolio();
   } catch (e) {
-    alert(errorText(e));
+    toast.error(errorText(e) || "Не удалось отменить заявку.");
   } finally {
     cancellingTrade.value = null;
   }
@@ -261,21 +250,7 @@ watch(tradePage, loadTrades);
 
 <template>
   <HeaderNavbar />
-  <main v-if="loadError" class="page">
-    <section class="card">
-      <EmptyState
-        icon="alert"
-        title="Не удалось открыть портфель"
-        :text="loadError"
-        danger
-      >
-        <router-link :to="{ name: 'portfolios' }" class="btn btn-secondary">
-          К портфелям
-        </router-link>
-      </EmptyState>
-    </section>
-  </main>
-  <main v-else-if="portfolio" class="page">
+  <main v-if="portfolio" class="page">
     <nav class="breadcrumbs">
       <router-link :to="{ name: 'portfolios' }">Портфели</router-link>
       <span class="breadcrumbs-sep">/</span>
@@ -342,22 +317,6 @@ watch(tradePage, loadTrades);
         :hint="`ожидают исполнения: ${portfolioStats.pendingCount}`"
       />
     </section>
-
-    <div
-      v-if="submittedTrade"
-      class="alert"
-      :class="
-        submittedTrade.status === 'cancelled' ? 'alert-error' : 'alert-info'
-      "
-    >
-      <span>
-        Заявка №{{ submittedTrade.id }}:
-        {{ statusLabels[submittedTrade.status] }}.
-        <template v-if="submittedTrade.status === 'pending'">
-          Баланс и позиции изменятся при исполнении.
-        </template>
-      </span>
-    </div>
 
     <section class="card">
       <div class="table-toolbar">
@@ -716,7 +675,6 @@ watch(tradePage, loadTrades);
     v-if="isEditOpen"
     :portfolio="portfolio"
     :error="formError"
-    :loading="isSaving"
     @close="isEditOpen = false"
     @submit="savePortfolio"
   />
@@ -739,7 +697,6 @@ watch(tradePage, loadTrades);
     :position="sellPosition"
     :portfolio-name="portfolio.name"
     :error="sellError"
-    :loading="isSaving"
     @close="sellPosition = null"
     @submit="onSell"
   />
@@ -747,7 +704,6 @@ watch(tradePage, loadTrades);
     v-if="editTrade"
     :trade="editTrade"
     :error="tradeError"
-    :loading="isSaving"
     @close="editTrade = null"
     @submit="saveTrade"
     @cancel-trade="askCancelTrade(editTrade)"

@@ -10,7 +10,7 @@ import {
   Filler,
   Tooltip,
 } from "chart.js";
-import { formatPrice } from "@/utils/format";
+import { formatDate, formatPrice } from "@/utils/format";
 
 ChartJS.register(
   CategoryScale,
@@ -22,8 +22,7 @@ ChartJS.register(
 );
 
 const props = defineProps({
-  labels: { type: Array, default: () => [] },
-  prices: { type: Array, default: () => [] },
+  history: { type: Array, default: () => [] },
   isUp: { type: Boolean, default: true },
 });
 
@@ -32,21 +31,24 @@ const fillColor = computed(() =>
   props.isUp ? "rgba(6, 122, 69, 0.08)" : "rgba(196, 31, 40, 0.08)",
 );
 
-const chartData = computed(() => ({
-  labels: props.labels,
-  datasets: [
-    {
-      data: props.prices,
-      borderColor: lineColor.value,
-      backgroundColor: fillColor.value,
-      fill: true,
-      borderWidth: 2,
-      pointRadius: 0,
-      pointHoverRadius: 4,
-      tension: 0.2,
-    },
-  ],
-}));
+const chartData = computed(() => {
+  const records = [...props.history].reverse();
+  return {
+    labels: records.map((record) => formatDate(record.timestamp)),
+    datasets: [
+      {
+        data: records.map((record) => Number(record.price)),
+        borderColor: lineColor.value,
+        backgroundColor: fillColor.value,
+        fill: true,
+        borderWidth: 2,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        tension: 0.2,
+      },
+    ],
+  };
+});
 
 const chartOptions = {
   responsive: true,
@@ -74,7 +76,7 @@ const chartOptions = {
 
 <template>
   <div class="chart-box">
-    <div v-if="prices.length < 2" class="chart-placeholder">
+    <div v-if="history.length < 2" class="chart-placeholder">
       Нет данных за выбранный период
     </div>
     <Line v-else :data="chartData" :options="chartOptions" />

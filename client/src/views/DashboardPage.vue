@@ -6,7 +6,7 @@ import PortfolioShortCard from "@/components/PortfolioShortCard.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import AppIcon from "@/components/AppIcon.vue";
 import axios from "axios";
-import { computed, onBeforeMount, ref, watch } from "vue";
+import { onBeforeMount, ref, watch } from "vue";
 import { formatPrice } from "@/utils/format.js";
 import PaginationControls from "@/components/PaginationControls.vue";
 
@@ -15,10 +15,7 @@ const tradeList = ref([]);
 const portfolioPage = ref(1);
 const pageSize = 20;
 const portfolioCount = ref(0);
-const portfolioStats = ref(null);
-const portfoliosBalance = computed(() =>
-  Number(portfolioStats.value?.balance ?? 0),
-);
+const portfoliosBalance = ref(0);
 
 const leadersPeriod = ref("day");
 const leaders = ref([]);
@@ -44,7 +41,7 @@ async function loadDashboard() {
     axios.get("/api/portfolio/stats/"),
   ]);
   tradeList.value = trades.data.results;
-  portfolioStats.value = stats.data;
+  portfoliosBalance.value = stats.data.balance;
 }
 
 onBeforeMount(async () => {

@@ -9,7 +9,6 @@ import { orderTypeLabels, executionTypeLabels } from "@/utils/labels";
 const props = defineProps({
   trade: { type: Object, required: true },
   error: { type: String, default: "" },
-  loading: { type: Boolean, default: false },
 });
 const emit = defineEmits(["close", "submit", "cancel-trade"]);
 
@@ -20,9 +19,7 @@ const imageFiles = ref([]);
 const total = computed(
   () => (Number(quantity.value) || 0) * (Number(limitPrice.value) || 0),
 );
-const canSubmit = computed(
-  () => quantity.value > 0 && limitPrice.value > 0 && !props.loading,
-);
+const canSubmit = computed(() => quantity.value > 0 && limitPrice.value > 0);
 
 function submit() {
   if (!canSubmit.value) return;
@@ -108,7 +105,6 @@ function submit() {
         class="btn btn-danger push-left"
         type="button"
         @click="$emit('cancel-trade')"
-        :disabled="loading"
       >
         Отменить заявку
       </button>

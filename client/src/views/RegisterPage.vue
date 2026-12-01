@@ -3,6 +3,7 @@ import { ref } from "vue";
 import { useRouter } from "vue-router";
 import useProfileStore from "@/stores/profileStore";
 import AppIcon from "@/components/AppIcon.vue";
+import { errorText } from "@/utils/apiHelper";
 
 const router = useRouter();
 const profileStore = useProfileStore();
@@ -19,14 +20,11 @@ async function handleRegister() {
     errorMessage.value = "Пароли не совпадают.";
     return;
   }
-
   try {
     await profileStore.register(username.value, password.value, email.value);
     router.push({ name: "dashboard" });
   } catch (error) {
-    errorMessage.value =
-      error.response?.data?.detail ||
-      "Произошла ошибка при регистрации. Попробуйте снова.";
+    errorMessage.value = errorText(error);
   }
 }
 </script>
@@ -55,7 +53,6 @@ async function handleRegister() {
             id="reg-username"
             v-model="username"
             class="form-input"
-            :class="{ 'is-invalid': errorMessage }"
             type="text"
             autocomplete="username"
             required

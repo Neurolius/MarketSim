@@ -78,9 +78,7 @@ const publicPage = ["login", "register"];
 
 router.beforeEach(async (to) => {
   const profileStore = useProfileStore();
-  if (!profileStore.isLoaded) {
-    await profileStore.fetchMe();
-  }
+  await profileStore.fetchMe();
   const isPublic = publicPage.includes(to.name);
   if (!profileStore.isAuthenticated && !isPublic) {
     return { name: "login" };

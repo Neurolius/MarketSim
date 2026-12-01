@@ -65,7 +65,8 @@ const total = computed(
       </div>
     </div>
     <div class="trade-card-foot">
-      {{ trade.portfolio_name }} · {{ executionTypeLabels[trade.execution_type] }}
+      {{ trade.portfolio_name }} ·
+      {{ executionTypeLabels[trade.execution_type] }}
     </div>
     <TradeImageGallery
       :images="trade.images"

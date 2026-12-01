@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onBeforeMount, computed, watch } from "vue";
+import { toast } from "vue3-toastify";
 import HeaderNavbar from "@/components/HeaderNavbar.vue";
 import AppIcon from "@/components/AppIcon.vue";
 import StatCard from "@/components/StatCard.vue";
@@ -23,7 +24,6 @@ const profileStore = useProfileStore();
 
 const instrumentsList = ref([]);
 const typesList = ref([]);
-const isInstrumentModalOpen = ref(false);
 const page = ref(1);
 const totalCount = ref(0);
 const pageSize = 20;
@@ -58,11 +58,11 @@ async function loadInstruments() {
 }
 
 onBeforeMount(async () => {
-  const [types] = await Promise.all([
-    axios.get("/api/instrumenttype/", { params: { page_size: 100 } }),
-    loadInstruments(),
-  ]);
-  typesList.value = types.data.results;
+  const { data } = await axios.get("/api/instrumenttype/", {
+    params: { page_size: 100 },
+  });
+  typesList.value = data.results;
+  await loadInstruments();
 });
 
 watch(page, loadInstruments);
@@ -72,9 +72,6 @@ function resetFilters() {
 }
 
 const priceStats = computed(() => (stats.value?.count ? stats.value : null));
-
-const upCount = computed(() => stats.value?.rising_count ?? 0);
-const downCount = computed(() => stats.value?.falling_count ?? 0);
 
 const countByType = computed(() => stats.value?.by_type ?? []);
 
@@ -86,39 +83,28 @@ watch(
   },
   { deep: true },
 );
-const editingInstrument = ref(null);
+const formInstrument = ref(null);
 const deletingInstrument = ref(null);
 const formError = ref("");
-const isSaving = ref(false);
 
-function openCreate() {
-  editingInstrument.value = null;
+function openForm(instrument) {
   formError.value = "";
-  isInstrumentModalOpen.value = true;
-}
-
-function openEdit(instrument) {
-  editingInstrument.value = instrument;
-  formError.value = "";
-  isInstrumentModalOpen.value = true;
+  formInstrument.value = instrument;
 }
 
 async function saveInstrument(data) {
   formError.value = "";
-  isSaving.value = true;
   try {
     const body = toFormData(data);
-    if (editingInstrument.value) {
-      await axios.patch(`/api/instrument/${editingInstrument.value.id}/`, body);
+    if (formInstrument.value.id) {
+      await axios.patch(`/api/instrument/${formInstrument.value.id}/`, body);
     } else {
       await axios.post("/api/instrument/", body);
     }
-    isInstrumentModalOpen.value = false;
+    formInstrument.value = null;
     await loadInstruments();
   } catch (e) {
     formError.value = errorText(e);
-  } finally {
-    isSaving.value = false;
   }
 }
 
@@ -126,10 +112,10 @@ async function deleteInstrument() {
   try {
     await axios.delete(`/api/instrument/${deletingInstrument.value.id}/`);
     deletingInstrument.value = null;
-    if (page.value > 1 && instrumentsList.value.length === 1) page.value -= 1;
+    if (page.value !== 1) page.value = 1;
     else await loadInstruments();
   } catch (e) {
-    alert(errorText(e));
+    toast.error(errorText(e) || "Не удалось удалить инструмент.");
   }
 }
 </script>
@@ -145,7 +131,7 @@ async function deleteInstrument() {
         </p>
       </div>
       <div v-if="profileStore.isSuperuser" class="page-actions">
-        <button class="btn btn-primary" type="button" @click="openCreate">
+        <button class="btn btn-primary" type="button" @click="openForm({})">
           <AppIcon name="plus" />
           Добавить инструмент
         </button>
@@ -176,8 +162,8 @@ async function deleteInstrument() {
         "
       />
       <StatCard label="Растут / падают" hint="за последние 24 часа">
-        <span class="text-up">{{ upCount }}</span> /
-        <span class="text-down">{{ downCount }}</span>
+        <span class="text-up">{{ stats?.rising_count ?? 0 }}</span> /
+        <span class="text-down">{{ stats?.falling_count ?? 0 }}</span>
       </StatCard>
       <StatCard
         label="По типам"
@@ -349,7 +335,7 @@ async function deleteInstrument() {
                     <button
                       class="btn btn-ghost btn-sm"
                       type="button"
-                      @click="openEdit(instrument)"
+                      @click="openForm(instrument)"
                     >
                       <AppIcon name="edit" />
                     </button>
@@ -384,12 +370,11 @@ async function deleteInstrument() {
   </main>
 
   <InstrumentFormModal
-    v-if="isInstrumentModalOpen"
-    :instrument="editingInstrument"
+    v-if="formInstrument"
+    :instrument="formInstrument"
     :instrument-types="typesList"
     :error="formError"
-    :loading="isSaving"
-    @close="isInstrumentModalOpen = false"
+    @close="formInstrument = null"
     @submit="saveInstrument"
   />
   <ConfirmDeleteModal

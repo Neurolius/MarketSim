@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from "vue";
+import { computed } from "vue";
 import axios from "axios";
 import AppIcon from "@/components/AppIcon.vue";
 
@@ -18,51 +18,22 @@ const props = defineProps({
   },
 });
 
-const isExporting = ref(false);
-const exportError = ref("");
-
-async function downloadExcel() {
-  isExporting.value = true;
-  exportError.value = "";
-  try {
-    const { data, headers } = await axios.get(props.url, {
-      params: props.params,
-      responseType: "blob",
-    });
-    const downloadUrl = URL.createObjectURL(data);
-    const link = document.createElement("a");
-    const filename = headers["content-disposition"]?.match(
-      /filename="?([^";]+)"?/i,
-    )?.[1];
-    link.href = downloadUrl;
-    link.download = filename ?? "export.xlsx";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-  } catch {
-    exportError.value = "Не удалось экспортировать файл";
-  } finally {
-    isExporting.value = false;
-  }
-}
+const exportUrl = computed(() =>
+  axios.getUri({ url: props.url, params: props.params }),
+);
 </script>
 
 <template>
   <div class="export-buttons">
-    <button
+    <a
       class="btn btn-secondary"
       :class="{ 'btn-sm': small }"
-      type="button"
-      :disabled="isExporting"
-      @click="downloadExcel"
+      :href="exportUrl"
+      download
     >
       <AppIcon name="download" />
       Excel
-    </button>
-    <span v-if="exportError" class="form-error-text">
-      {{ exportError }}
-    </span>
+    </a>
   </div>
 </template>
 

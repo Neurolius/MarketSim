@@ -93,8 +93,6 @@ class ProfileViewSet(GenericViewSet):
         password = self.request.data.get('password')
         email = self.request.data.get('email', '')
 
-        if not username or not password:
-            return Response({'success': False, 'detail': 'Укажите логин и пароль'}, status=400)
         if User.objects.filter(username=username).exists():
             return Response({'success': False, 'detail': 'Пользователь уже существует'}, status=400)
 
@@ -113,13 +111,19 @@ class ProfileViewSet(GenericViewSet):
         users = User.objects.values("id", "username", "first_name", "last_name")
         return Response(list(users))
 
-    @action(detail=False, methods=["GET"], url_path="otp-setup", permission_classes=[IsAuthenticated])
-    def otp_setup(self, request):
+    @action(detail=False, methods=["POST"], url_path="refresh-totp", permission_classes=[IsAuthenticated])
+    def refresh_totp(self, request):
         profile, _ = Profile.objects.get_or_create(user=request.user)
-        data = {"configured": profile.otp_enabled}
-        if not profile.otp_enabled:
-            data["secret"] = profile.otp_key
-        return Response(data)
+        profile.otp_key = pyotp.random_base32()
+        profile.save(update_fields=["otp_key"])
+        request.session.pop("otp", None)
+        url = pyotp.TOTP(profile.otp_key).provisioning_uri(
+            name=request.user.username, issuer_name="MarketSim",
+        )
+        return Response(
+            {"secret": profile.otp_key, "url": url},
+            headers={"Cache-Control": "no-store"},
+        )
 
     @action(detail=False, methods=["GET"], url_path="otp-status", permission_classes=[IsAuthenticated])
     def otp_status(self, request):
@@ -146,10 +150,6 @@ class ProfileViewSet(GenericViewSet):
                 "success": False,
                 "detail": "Неверный код. Проверьте код в приложении-аутентификаторе.",
             }, status=400)
-
-        if not profile.otp_enabled:
-            profile.otp_enabled = True
-            profile.save(update_fields=["otp_enabled"])
 
         expires_at = timezone.now() + timedelta(seconds=OTP_VALIDITY_SECONDS)
         request.session["otp"] = {
@@ -770,7 +770,7 @@ class TradeViewset(
     def get_serializer_class(self):
         if self.action in ('update', 'partial_update'):
             return TradeUpdateSerializer
-        return TradeSerializer
+        return super().get_serializer_class()
 
     def perform_update(self, serializer):
         if serializer.instance.status != Trade.Status.pending:

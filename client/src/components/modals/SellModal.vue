@@ -19,10 +19,6 @@ const props = defineProps({
     type: String,
     default: "",
   },
-  loading: {
-    type: Boolean,
-    default: false,
-  },
 });
 
 const emit = defineEmits(["close", "submit"]);
@@ -48,8 +44,7 @@ const canSubmit = computed(
   () =>
     qty.value > 0 &&
     qty.value <= maxQuantity.value &&
-    (!isLimit.value || limitPrice.value > 0) &&
-    !props.loading,
+    (!isLimit.value || limitPrice.value > 0),
 );
 
 function submit() {

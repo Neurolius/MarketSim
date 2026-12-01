@@ -1,17 +1,16 @@
 <script setup>
 import { computed, onBeforeMount, ref } from "vue";
 import axios from "axios";
+import QrcodeVue from "qrcode.vue";
 import AppIcon from "@/components/AppIcon.vue";
-import CodeInput from "@/components/CodeInput.vue";
 import { errorText } from "@/utils/apiHelper";
 
 const secret = ref("");
+const otpUrl = ref("");
 const code = ref("");
-const isConfigured = ref(false);
 const isConfirmed = ref(false);
 const activeUntil = ref("");
 const error = ref("");
-const isLoading = ref(false);
 
 const activeUntilText = computed(() =>
   activeUntil.value
@@ -20,32 +19,34 @@ const activeUntilText = computed(() =>
 );
 
 async function loadStatus() {
-  const [setupResponse, statusResponse] = await Promise.all([
-    axios.get("/api/profile/otp-setup/"),
-    axios.get("/api/profile/otp-status/"),
-  ]);
-  isConfigured.value = setupResponse.data.configured;
-  secret.value = setupResponse.data.secret ?? "";
-  isConfirmed.value = statusResponse.data.confirmed;
-  activeUntil.value = statusResponse.data.active_until ?? "";
+  const { data } = await axios.get("/api/profile/otp-status/");
+  isConfirmed.value = data.confirmed;
+  activeUntil.value = data.active_until ?? "";
+}
+
+async function refreshKey() {
+  error.value = "";
+  const { data } = await axios.post("/api/profile/refresh-totp/");
+  secret.value = data.secret;
+  otpUrl.value = data.url;
+  isConfirmed.value = false;
+  activeUntil.value = "";
+  code.value = "";
 }
 
 async function verifyCode() {
   error.value = "";
-  isLoading.value = true;
   try {
     const { data } = await axios.post("/api/profile/otp-login/", {
       key: code.value,
     });
     isConfirmed.value = data.success;
-    isConfigured.value = true;
     activeUntil.value = data.active_until;
     secret.value = "";
+    otpUrl.value = "";
     code.value = "";
   } catch (requestError) {
     error.value = errorText(requestError);
-  } finally {
-    isLoading.value = false;
   }
 }
 
@@ -82,22 +83,38 @@ onBeforeMount(loadStatus);
         </div>
       </div>
 
-      <div v-if="secret" class="form-field">
-        <span class="form-label">Ключ для приложения-аутентификатора</span>
-        <code class="twofa-secret">{{ secret }}</code>
+      <div v-if="otpUrl" class="form-field">
+        <span class="form-label">QR-код для приложения-аутентификатора</span>
+        <QrcodeVue
+          :value="otpUrl"
+          :size="200"
+          :margin="4"
+          role="img"
+          aria-label="QR-код настройки двухфакторной аутентификации"
+        />
         <span class="form-hint">
-          Добавьте ключ в приложение-аутентификатор, затем введите текущий
-          шестизначный код.
+          Отсканируйте QR-код или введите ключ вручную, затем подтвердите
+          шестизначный код из приложения.
         </span>
+        <code class="twofa-secret">{{ secret }}</code>
       </div>
-      <p v-else-if="isConfigured" class="form-hint">
-        Приложение-аутентификатор уже подключено. Введите код из него.
+      <p v-else class="form-hint">
+        Введите код из приложения. Для первой настройки сгенерируйте ключ.
       </p>
 
       <form class="form" @submit.prevent="verifyCode">
         <div class="form-field">
           <label class="form-label" for="twofa-code">Код из приложения</label>
-          <CodeInput id="twofa-code" v-model="code" :invalid="!!error" />
+          <input
+            id="twofa-code"
+            v-model="code"
+            class="form-input code-input"
+            :class="{ 'is-invalid': error }"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+          />
           <span v-if="error" class="form-error-text">
             {{ error }}
           </span>
@@ -106,9 +123,16 @@ onBeforeMount(loadStatus);
           <button
             class="btn btn-primary"
             type="submit"
-            :disabled="isLoading || code.length !== 6"
+            :disabled="code.length !== 6"
           >
-            {{ isLoading ? "Проверка..." : "Подтвердить код" }}
+            Подтвердить код
+          </button>
+          <button
+            class="btn btn-secondary"
+            type="button"
+            @click="refreshKey"
+          >
+            Сгенерировать новый ключ
           </button>
         </div>
       </form>
@@ -117,6 +141,15 @@ onBeforeMount(loadStatus);
 </template>
 
 <style scoped>
+.code-input {
+  max-width: 240px;
+  font-variant-numeric: tabular-nums;
+}
+
+.code-input.is-invalid {
+  border-color: var(--color-down);
+}
+
 .twofa-secret {
   padding: var(--space-2);
   border: 1px solid var(--color-border);

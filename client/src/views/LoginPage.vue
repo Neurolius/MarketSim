@@ -15,17 +15,15 @@ const password = ref("");
 const errorMessage = ref("");
 
 async function handleLogin() {
+  errorMessage.value = "";
   try {
     await profileStore.login(username.value, password.value);
     if (isAuthenticated.value) {
       router.push({ name: "dashboard" });
     }
   } catch (error) {
-    if (error.response && error.response.status === 403) {
+    if (error.response?.status === 403) {
       errorMessage.value = "Неверный юзернейм или пароль";
-    } else {
-      errorMessage.value =
-        "Произошла ошибка при входе. Пожалуйста, попробуйте снова.";
     }
   }
 }

@@ -1,5 +1,6 @@
 <script setup>
 import { onBeforeMount, ref, watch } from "vue";
+import { toast } from "vue3-toastify";
 import HeaderNavbar from "@/components/HeaderNavbar.vue";
 import AppIcon from "@/components/AppIcon.vue";
 import StatCard from "@/components/StatCard.vue";
@@ -90,7 +91,6 @@ function resetFilters() {
 }
 
 const formError = ref("");
-const isSaving = ref(false);
 
 function openForm(portfolio) {
   formError.value = "";
@@ -99,7 +99,6 @@ function openForm(portfolio) {
 
 async function savePortfolio(data) {
   formError.value = "";
-  isSaving.value = true;
   try {
     const body = toFormData(data);
     const id = formPortfolio.value.id;
@@ -110,8 +109,6 @@ async function savePortfolio(data) {
     else await loadPortfolios();
   } catch (e) {
     formError.value = errorText(e);
-  } finally {
-    isSaving.value = false;
   }
 }
 
@@ -119,10 +116,10 @@ async function confirmDelete() {
   try {
     await axios.delete(`/api/portfolio/${deletePortfolio.value.id}/`);
     deletePortfolio.value = null;
-    if (page.value > 1 && portfolioList.value.length === 1) page.value -= 1;
+    if (page.value !== 1) page.value = 1;
     else await loadPortfolios();
   } catch (e) {
-    alert(errorText(e));
+    toast.error(errorText(e) || "Не удалось удалить портфель.");
   }
 }
 </script>
@@ -290,7 +287,6 @@ async function confirmDelete() {
     v-if="formPortfolio"
     :portfolio="formPortfolio.id ? formPortfolio : null"
     :error="formError"
-    :loading="isSaving"
     @close="formPortfolio = null"
     @submit="savePortfolio"
   />

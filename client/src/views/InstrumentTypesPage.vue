@@ -28,16 +28,19 @@ async function loadTypes() {
     page: page.value,
     page_size: pageSize,
   };
-  const [r, stats] = await Promise.all([
-    axios.get("/api/instrumenttype/", { params }),
-    axios.get("/api/instrumenttype/stats/"),
-  ]);
-  typesList.value = r.data.results;
-  totalCount.value = r.data.count;
-  globalStats.value = stats.data;
+  const { data } = await axios.get("/api/instrumenttype/", { params });
+  typesList.value = data.results;
+  totalCount.value = data.count;
 }
 
-onBeforeMount(loadTypes);
+async function loadTypeStats() {
+  const { data } = await axios.get("/api/instrumenttype/stats/");
+  globalStats.value = data;
+}
+
+onBeforeMount(async () => {
+  await Promise.all([loadTypes(), loadTypeStats()]);
+});
 watch(page, loadTypes);
 
 const stats = computed(() => {
@@ -60,7 +63,6 @@ watch(
 );
 
 const formError = ref("");
-const isSaving = ref(false);
 
 function openForm(type) {
   formError.value = "";
@@ -69,7 +71,6 @@ function openForm(type) {
 
 async function saveType(data) {
   formError.value = "";
-  isSaving.value = true;
   try {
     const id = formType.value.id;
     if (id) await axios.patch(`/api/instrumenttype/${id}/`, data);
@@ -77,10 +78,9 @@ async function saveType(data) {
     formType.value = null;
     if (!id && page.value !== 1) page.value = 1;
     else await loadTypes();
+    await loadTypeStats();
   } catch (e) {
     formError.value = errorText(e);
-  } finally {
-    isSaving.value = false;
   }
 }
 
@@ -88,8 +88,9 @@ async function confirmDelete() {
   errorMessage.value = "";
   try {
     await axios.delete(`/api/instrumenttype/${deleteType.value.id}/`);
-    if (page.value > 1 && typesList.value.length === 1) page.value -= 1;
+    if (page.value !== 1) page.value = 1;
     else await loadTypes();
+    await loadTypeStats();
   } catch (e) {
     errorMessage.value = errorText(e);
   } finally {
@@ -247,7 +248,6 @@ async function confirmDelete() {
     v-if="formType"
     :instrument-type="formType.id ? formType : null"
     :error="formError"
-    :loading="isSaving"
     @close="formType = null"
     @submit="saveType"
   />

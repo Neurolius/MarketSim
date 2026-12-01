@@ -16,8 +16,8 @@ function errorMessages(data) {
   return Object.values(data).flatMap(errorMessages);
 }
 
-export function errorText(error, fallback = "Не удалось выполнить запрос") {
+export function errorText(error) {
   const data = error.response?.data;
-  if (!data || typeof data !== "object") return fallback;
-  return errorMessages(data?.detail ?? data).join(" ") || fallback;
+  if (!data || typeof data !== "object") return "";
+  return errorMessages(data.detail ?? data).join(" ");
 }

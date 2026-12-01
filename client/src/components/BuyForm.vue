@@ -2,7 +2,7 @@
 import AppIcon from "@/components/AppIcon.vue";
 import MultiImageUpload from "@/components/MultiImageUpload.vue";
 import { formatPrice, formatQuantity } from "@/utils/format.js";
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 
 const props = defineProps({
   instrument: {
@@ -13,10 +13,6 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
-  loading: {
-    type: Boolean,
-    default: false,
-  },
   error: {
     type: String,
     default: "",
@@ -25,19 +21,11 @@ const props = defineProps({
 
 const emit = defineEmits(["submit"]);
 
-const portfolioId = ref(null);
+const portfolioId = ref(props.portfolios[0]?.id ?? null);
 const executionType = ref("market");
 const quantity = ref(null);
 const limitPrice = ref(null);
 const imageFiles = ref([]);
-
-watch(
-  () => props.portfolios,
-  (list) => {
-    if (!portfolioId.value && list.length) portfolioId.value = list[0].id;
-  },
-  { immediate: true },
-);
 
 const isLimit = computed(() => executionType.value === "limit");
 const portfolio = computed(() =>
@@ -56,8 +44,7 @@ const canSubmit = computed(
     portfolioId.value &&
     quantity.value > 0 &&
     (!isLimit.value || limitPrice.value > 0) &&
-    !notEnough.value &&
-    !props.loading,
+    !notEnough.value,
 );
 
 function submit() {
@@ -194,7 +181,7 @@ defineExpose({
         type="submit"
         :disabled="!canSubmit"
       >
-        {{ loading ? "Отправка..." : isLimit ? "Выставить заявку" : "Купить" }}
+        {{ isLimit ? "Выставить заявку" : "Купить" }}
       </button>
     </form>
   </section>

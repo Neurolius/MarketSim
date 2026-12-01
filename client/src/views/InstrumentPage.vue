@@ -1,8 +1,8 @@
 <script setup>
 import { ref, onBeforeMount, computed, watch } from "vue";
+import { toast } from "vue3-toastify";
 import { useRoute, useRouter } from "vue-router";
 import HeaderNavbar from "@/components/HeaderNavbar.vue";
-import EmptyState from "@/components/EmptyState.vue";
 import InstrumentLogo from "@/components/InstrumentLogo.vue";
 import PriceChart from "@/components/PriceChart.vue";
 import BuyForm from "@/components/BuyForm.vue";
@@ -20,14 +20,12 @@ import {
 } from "@/utils/format";
 import { toFormData, errorText } from "@/utils/apiHelper";
 import { positionProfitPercent } from "@/utils/positions";
-import { statusLabels } from "@/utils/labels";
 import PaginationControls from "@/components/PaginationControls.vue";
 
 const isLogoModalOpen = ref(false);
 const sellPosition = ref(null);
 const portfolioList = ref([]);
 const instrument = ref(null);
-const loadError = ref("");
 const priceChange = computed(() =>
   instrument.value ? priceDifference(instrument.value) : 0,
 );
@@ -73,9 +71,7 @@ onBeforeMount(async () => {
   } catch (error) {
     if (error.response?.status === 404) {
       await router.replace("/404");
-      return;
     }
-    loadError.value = "Попробуйте обновить страницу.";
   }
 });
 
@@ -104,15 +100,6 @@ async function loadHistory() {
   historyCount.value = data.count;
 }
 
-const chartRecords = computed(() => [...chartHistoryList.value].reverse());
-
-const chartLabels = computed(() =>
-  chartRecords.value.map((r) => formatDate(r.timestamp)),
-);
-const chartPrices = computed(() =>
-  chartRecords.value.map((r) => Number(r.price)),
-);
-
 const chartStats = computed(() => {
   const stats = historyStats.value;
   if (!stats || stats.count < 2) return null;
@@ -127,10 +114,8 @@ const chartStats = computed(() => {
 });
 
 const buyForm = ref(null);
-const submittedTrade = ref(null);
 const buyError = ref("");
 const sellError = ref("");
-const isSubmitting = ref(false);
 
 async function reloadPortfolios() {
   const { data } = await axios.get("/api/portfolio/", {
@@ -141,25 +126,28 @@ async function reloadPortfolios() {
 }
 
 async function createTrade(data) {
-  submittedTrade.value = null;
-  const response = await axios.post(
+  const { data: trade } = await axios.post(
     "/api/trade/",
     toFormData({ ...data, instrument: instrument.value.id }),
   );
-  submittedTrade.value = response.data;
+
+  if (trade.status === "cancelled") {
+    toast.error("Заявка отменена.");
+  } else if (data.order_type === "buy") {
+    toast.success("Заявка на покупку оформлена.");
+  } else {
+    toast.success("Заявка на продажу оформлена.");
+  }
 }
 
 async function onBuy(data) {
   buyError.value = "";
-  isSubmitting.value = true;
   try {
     await createTrade({ ...data, order_type: "buy" });
     buyForm.value?.reset();
     await reloadPortfolios();
   } catch (e) {
     buyError.value = errorText(e);
-  } finally {
-    isSubmitting.value = false;
   }
 }
 
@@ -170,7 +158,6 @@ function openSell(position) {
 
 async function onSell(data) {
   sellError.value = "";
-  isSubmitting.value = true;
   try {
     await createTrade({
       ...data,
@@ -181,8 +168,6 @@ async function onSell(data) {
     await reloadPortfolios();
   } catch (e) {
     sellError.value = errorText(e);
-  } finally {
-    isSubmitting.value = false;
   }
 }
 watch(
@@ -200,21 +185,7 @@ watch(positionPage, loadPositions);
 
 <template>
   <HeaderNavbar />
-  <main v-if="loadError" class="page">
-    <section class="card">
-      <EmptyState
-        icon="alert"
-        title="Не удалось открыть инструмент"
-        :text="loadError"
-        danger
-      >
-        <router-link :to="{ name: 'instruments' }" class="btn btn-secondary">
-          В каталог
-        </router-link>
-      </EmptyState>
-    </section>
-  </main>
-  <main v-else-if="instrument" class="page">
+  <main v-if="instrument" class="page">
     <nav class="breadcrumbs" aria-label="Навигационная цепочка">
       <router-link :to="{ name: 'instruments' }">Инструменты</router-link>
       <span class="breadcrumbs-sep">/</span>
@@ -264,8 +235,7 @@ watch(positionPage, loadPositions);
         </div>
         <div class="card-body">
           <PriceChart
-            :labels="chartLabels"
-            :prices="chartPrices"
+            :history="chartHistoryList"
             :is-up="(chartStats?.change ?? 0) >= 0"
           />
         </div>
@@ -305,30 +275,8 @@ watch(positionPage, loadPositions);
         :instrument="instrument"
         :portfolios="portfolioList"
         :error="buyError"
-        :loading="isSubmitting"
         @submit="onBuy"
       />
-    </div>
-
-    <div
-      v-if="submittedTrade"
-      class="alert"
-      :class="
-        submittedTrade.status === 'cancelled' ? 'alert-error' : 'alert-info'
-      "
-    >
-      <span>
-        Заявка №{{ submittedTrade.id }}:
-        {{ statusLabels[submittedTrade.status] }}.
-        <template v-if="submittedTrade.status === 'pending'">
-          Баланс и позиции изменятся при исполнении.
-        </template>
-      </span>
-      <router-link
-        :to="{ name: 'portfolio', params: { id: submittedTrade.portfolio } }"
-      >
-        Открыть портфель
-      </router-link>
     </div>
 
     <div class="grid-2">
@@ -506,7 +454,6 @@ watch(positionPage, loadPositions);
     :position="sellPosition"
     :portfolio-name="sellPosition.portfolio_name"
     :error="sellError"
-    :loading="isSubmitting"
     @close="sellPosition = null"
     @submit="onSell"
   />

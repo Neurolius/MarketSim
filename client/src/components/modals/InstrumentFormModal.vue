@@ -8,7 +8,6 @@ const props = defineProps({
   instrument: { type: Object, default: null },
   instrumentTypes: { type: Array, default: () => [] },
   error: { type: String, default: "" },
-  loading: { type: Boolean, default: false },
 });
 const emit = defineEmits(["close", "submit"]);
 
@@ -18,7 +17,7 @@ const typeId = ref(
   props.instrument?.instrument_type ?? props.instrumentTypes[0]?.id ?? null,
 );
 const price = ref(
-  props.instrument ? Number(props.instrument.current_price) : null,
+  props.instrument?.id ? Number(props.instrument.current_price) : null,
 );
 
 const logoFile = ref(null);
@@ -30,8 +29,7 @@ const canSubmit = computed(
     typeId.value &&
     price.value !== null &&
     price.value !== "" &&
-    price.value >= 0 &&
-    !props.loading,
+    price.value >= 0,
 );
 
 function submit() {
@@ -48,7 +46,7 @@ function submit() {
 
 <template>
   <BaseModal
-    :title="instrument ? 'Изменить инструмент' : 'Новый инструмент'"
+    :title="instrument?.id ? 'Изменить инструмент' : 'Новый инструмент'"
     form
     @close="$emit('close')"
     @submit="submit"
@@ -117,7 +115,7 @@ function submit() {
         Отмена
       </button>
       <button class="btn btn-primary" type="submit" :disabled="!canSubmit">
-        {{ instrument ? "Сохранить" : "Создать" }}
+        {{ instrument?.id ? "Сохранить" : "Создать" }}
       </button>
     </template>
   </BaseModal>
