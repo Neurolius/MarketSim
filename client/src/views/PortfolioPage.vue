@@ -135,10 +135,7 @@ function openEdit() {
 }
 
 async function savePortfolio(data) {
-  await axios.patch(
-    `/api/portfolio/${portfolio.value.id}/`,
-    toFormData(data),
-  );
+  await axios.patch(`/api/portfolio/${portfolio.value.id}/`, toFormData(data));
   isEditOpen.value = false;
   await loadPortfolio();
 }

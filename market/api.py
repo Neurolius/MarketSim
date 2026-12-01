@@ -113,7 +113,7 @@ class ProfileViewSet(GenericViewSet):
 
     @action(detail=False, methods=["POST"], url_path="refresh-totp", permission_classes=[IsAuthenticated])
     def refresh_totp(self, request):
-        profile, _ = Profile.objects.get_or_create(user=request.user)
+        profile = request.user.profile
         profile.otp_key = pyotp.random_base32()
         profile.save(update_fields=["otp_key"])
         request.session.pop("otp", None)
@@ -144,8 +144,8 @@ class ProfileViewSet(GenericViewSet):
     def otp_login(self, request):
         serializer = OTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        profile, _ = Profile.objects.get_or_create(user=request.user)
-        if not pyotp.TOTP(profile.otp_key).verify(serializer.validated_data["key"], valid_window=1):
+        totp = pyotp.TOTP(request.user.profile.otp_key)
+        if not totp.verify(serializer.validated_data["key"]):
             return Response({
                 "success": False,
                 "detail": "Неверный код. Проверьте код в приложении-аутентификаторе.",
@@ -160,7 +160,6 @@ class ProfileViewSet(GenericViewSet):
             "success": True,
             "active_until": expires_at.isoformat(),
         })
-
 
 class InstrumentTypeViewset(
     mixins.CreateModelMixin,
@@ -319,7 +318,7 @@ class InstrumentViewset(
 
     @action(detail=False, methods=["GET"], url_path="leaders")
     def leaders(self, request):
-        instruments = self.get_queryset().order_by("-change_percent", "id")[:6]
+        instruments = self.get_queryset().order_by("-change_percent", "id")[:8]
         serializer = self.get_serializer(instruments, many=True)
         return Response(serializer.data)
 
@@ -754,12 +753,10 @@ class TradeViewset(
 
     def perform_create(self, serializer):
         trade = serializer.save()
-
         if trade.execution_type != Trade.ExecutionType.market:
             service.StockMatrketService.check_pending_limit_orders(trade.instrument)
             trade.refresh_from_db()
             return
-
         try:
             service.StockMatrketService.execute_trade(trade)
         except TradeException:

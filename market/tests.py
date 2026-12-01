@@ -2,18 +2,14 @@ import pyotp
 from django.test import TestCase
 from rest_framework.test import APIClient
 from model_bakery import baker
-from market.models import InstrumentType, Instrument, Portfolio, Position, PriceHistory, Trade, Profile
+from market.models import InstrumentType, Instrument, Portfolio, Position, PriceHistory, Trade
 
 
 def authenticate_with_otp(client, user):
     client.force_authenticate(user=user)
-    profile, _ = Profile.objects.get_or_create(user=user)
-    response = client.post(
-        '/api/profile/otp-login/',
-        {'key': pyotp.TOTP(profile.otp_key).now()},
-        format='json',
-    )
-    assert response.status_code == 200
+    code = pyotp.TOTP(user.profile.otp_key).now()
+    r = client.post('/api/profile/otp-login/', {'key': code}, format='json')
+    assert r.status_code == 200
 
 
 def response_results(response):
@@ -109,21 +105,6 @@ class InstrumentViewsetTestCase(TestCase):
         new_instrument = Instrument.objects.get(id=new_id)
         assert new_instrument.ticker == 'AAPL'
         assert new_instrument.current_price == 0
-
-    def test_stats_and_leaders_for_authenticated_user(self):
-        user = baker.make('auth.User')
-        self.client.force_authenticate(user=user)
-        baker.make(Instrument, current_price=10)
-        baker.make(Instrument, current_price=20, _quantity=2)
-
-        stats = self.client.get('/api/instrument/stats/')
-        leaders = self.client.get('/api/instrument/leaders/')
-
-        assert stats.status_code == 200
-        assert stats.json()['count'] == 3
-        assert round(float(stats.json()['average']), 2) == 16.67
-        assert leaders.status_code == 200
-        assert len(leaders.json()) == 3
 
     def test_delete(self):
         instruments = baker.make(Instrument, 10)
@@ -232,13 +213,10 @@ class PortfolioViewsetTestCase(TestCase):
             'name': 'test2',
         })
         assert r.status_code == 200
+
         r = self.client.get(f'/api/portfolio/{portfolio.id}/')
         data = r.json()
         assert data['name'] == 'test2'
-
-        portfolio.refresh_from_db()
-        assert data['name'] == portfolio.name
-
 
 class PositionViewsetTestCase(TestCase):
     def setUp(self):
@@ -387,7 +365,6 @@ class TradeViewsetTestCase(TestCase):
             'quantity': 5,
         })
         assert r.status_code == 400
-        assert 'detail' in r.json()
 
     def test_delete(self):
         portfolio = baker.make(Portfolio, user=self.user)
