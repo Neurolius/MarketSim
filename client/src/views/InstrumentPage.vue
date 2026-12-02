@@ -51,7 +51,7 @@ const historyFilters = ref({
 async function loadInstrument() {
   const id = route.params.id;
   const [instrumentRes, portfolios, chartHistory, stats] = await Promise.all([
-    axios.get(`/api/instrument/${id}/`, { params: { period: "day" } }),
+    axios.get(`/api/instrument/${id}/`),
     axios.get("/api/portfolio/", { params: { page_size: 100 } }),
     axios.get("/api/pricehistory/", {
       params: { instrument: id, page: 1, page_size: 100 },

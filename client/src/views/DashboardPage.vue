@@ -17,13 +17,10 @@ const pageSize = 20;
 const portfolioCount = ref(0);
 const portfoliosBalance = ref(0);
 
-const leadersPeriod = ref("day");
 const leaders = ref([]);
 
 async function fetchLeaders() {
-  const { data } = await axios.get("/api/instrument/leaders/", {
-    params: { period: leadersPeriod.value },
-  });
+  const { data } = await axios.get("/api/instrument/leaders/");
   leaders.value = data;
 }
 
@@ -49,7 +46,6 @@ onBeforeMount(async () => {
 });
 
 watch(portfolioPage, loadPortfolios);
-watch(leadersPeriod, fetchLeaders);
 </script>
 
 <template>
@@ -137,24 +133,6 @@ watch(leadersPeriod, fetchLeaders);
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">Лидеры роста</h2>
-          <div class="segmented">
-            <button
-              class="segmented-btn"
-              :class="{ 'is-active': leadersPeriod === 'day' }"
-              type="button"
-              @click="leadersPeriod = 'day'"
-            >
-              День
-            </button>
-            <button
-              class="segmented-btn"
-              :class="{ 'is-active': leadersPeriod === 'week' }"
-              type="button"
-              @click="leadersPeriod = 'week'"
-            >
-              Неделя
-            </button>
-          </div>
         </div>
         <div class="instrument-list">
           <InstrumentCard
@@ -165,10 +143,7 @@ watch(leadersPeriod, fetchLeaders);
           />
         </div>
         <div class="card-footer">
-          <span class="text-muted"
-            >По изменению цены за
-            {{ leadersPeriod === "day" ? "день" : "неделю" }}</span
-          >
+          <span class="text-muted">По изменению цены за день</span>
           <router-link :to="{ name: 'instruments' }">В каталог</router-link>
         </div>
       </section>

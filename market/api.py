@@ -1,7 +1,7 @@
 from market import service
 from market.exceptions import TradeException
 from market.exports import export_response
-from market.models import InstrumentType, Instrument, Portfolio, Position, PriceHistory, Trade, Profile
+from market.models import InstrumentType, Instrument, Portfolio, Position, PriceHistory, Trade
 from market.serializers import (
     InstrumentTypeSerializer,
     InstrumentSerializer,
@@ -249,8 +249,7 @@ class InstrumentViewset(
         qs = super().get_queryset()
         params = self.request.query_params
 
-        days = 7 if params.get("period") == "week" else 1
-        since = timezone.now() - timedelta(days=days)
+        since = timezone.now() - timedelta(days=1)
 
         history = PriceHistory.objects.filter(instrument_id=OuterRef("pk"))
         newest_first = history.order_by("-timestamp")
